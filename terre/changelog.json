@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-23",
+    "en": [
+      "TED remembers the last 15 minutes. Say “make it 4 o'clock” or “no, on leave” and it understands.",
+      "After TED answers, you can keep talking for a few seconds without saying “Hey Ted” again.",
+      "If something is missing, TED asks you. Before it closes a month, it waits for your “yes”.",
+      "New English tab: better versions of your sentences, three phrases a day, practice, and your week in numbers."
+    ],
+    "mn": [
+      "TED сүүлийн 15 минутын яриаг санадаг болсон. “4 цаг болго”, “үгүй ээ, чөлөөтэй” гэхэд ойлгоно.",
+      "TED хариулсны дараа хэдэн секунд “Hey Ted” гэж дахин хэлэхгүйгээр үргэлжлүүлж болно.",
+      "Дутуу зүйл байвал TED асууна. Сарын тооцоо хаахын өмнө “yes” гэхийг тань хүлээнэ.",
+      "Шинэ English таб: таны өгүүлбэрийн илүү сайн хувилбар, өдрийн 3 хэллэг, дасгал, долоо хоногийн ахиц."
+    ]
+  },
+  {
     "version": "1.2.1",
     "date": "2026-12-23",
     "en": [

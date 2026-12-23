@@ -270,6 +270,22 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 .tb{background:var(--red);color:#fff;border-radius:8px;font-size:10.5px;padding:0 6px;margin-left:3px}
 .tb:empty{display:none}
 .up{grid-column:span 12}
+.enp,.enq,.enm,.enw{grid-column:span 6} @media(max-width:1100px){.enp,.enq,.enm,.enw{grid-column:span 12}}
+.enph{display:grid;grid-template-columns:36px 1fr;gap:12px;padding:12px 0} .enph+.enph{border-top:1px solid var(--line)}
+.enph b{display:block;font-weight:500;font-size:16.5px;line-height:1.4;color:var(--txt)} .enph span{display:block;font-size:13.5px;color:var(--mut);line-height:1.5;margin-top:2px} .enph em{display:block;font-style:normal;font-size:12.5px;color:var(--cyan);margin-top:3px}
+.say{width:34px;height:34px;border-radius:50%;padding:0;display:grid;place-items:center;font-size:14px;flex:none}
+.enask{font-size:12.5px;color:var(--mut);margin-bottom:6px} .enfr{font-size:19px;line-height:1.45;color:var(--txt);margin-bottom:14px} .enhint{font-size:13.5px;color:var(--mut);letter-spacing:1px;margin:10px 0 0;overflow-wrap:anywhere}
+.enin{display:flex;gap:8px} .enin input{flex:1;min-width:0;font-size:15px;padding:10px 14px;border-radius:8px;background:rgba(4,12,8,.8);border:1px solid var(--line);color:var(--txt);font-family:inherit} .enin input:focus{outline:none;border-color:var(--cyan)} .enin .rec{background:var(--red);border-color:var(--red);animation:breathe 1s infinite}
+.enres{margin-top:4px;animation:slideIn .35s both} .enres h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--green)} .enres.close h3{color:var(--amber)} .enres.wrong h3{color:#ff9aa4}
+.enres p{margin:0 0 6px;font-size:17.5px;line-height:1.55} .enres p u{text-decoration:none;color:var(--amber);border-bottom:2px solid rgba(255,190,85,.5)} .enres .you{font-size:13.5px;color:var(--mut)} .enres .tip{font-size:13px;color:var(--cyan);margin-bottom:14px}
+.enrow{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:10px 0} .enrow+.enrow{border-top:1px solid var(--line)} .enrow s{text-decoration:none;display:block;font-size:12.5px;color:var(--mut);line-height:1.45} .enrow b{display:block;font-weight:500;font-size:14.5px;line-height:1.45} .enrow em{display:block;font-style:normal;font-size:12px;color:var(--cyan)}
+.enms{max-height:420px;overflow:auto}
+.enwk{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;height:128px;align-items:end} .enwk div{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:11.5px;color:var(--mut)}
+.enwk i{display:block;border-radius:3px;margin-top:2px;min-height:0} .enwk i.ben{background:var(--cyan2)} .enwk i.bmn{background:rgba(150,180,165,.35)} .enwk small{margin-top:7px;font-size:11.5px} .enwk .now small{color:var(--cyan)}
+.enkey{display:flex;gap:16px;font-size:12px;color:var(--mut);margin:12px 0 4px} .enkey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.ennum{margin-top:8px;font-size:13.5px;line-height:1.75;color:var(--mut)} .ennum b{color:var(--txt);font-weight:600}
+.cv .cvfix{margin-top:5px;display:inline-flex;align-items:center;gap:9px;font-size:12.5px;line-height:1.45;color:#ffe0a6;text-align:left;border-radius:10px;padding:6px 10px;background:rgba(30,24,10,.55);border:1px solid rgba(255,190,85,.28)}
+.cv .cvfix button{width:26px;height:26px;font-size:11px} .cv .cvfix em{display:block;font-style:normal;color:#bda77c;font-size:11.5px}
 .sw{display:grid;grid-template-columns:42px 1fr;gap:14px;align-items:start;padding:9px 0;cursor:pointer} .sw+.sw{border-top:1px solid var(--line)}
 .sw input{position:absolute;opacity:0;pointer-events:none} .sw i{width:42px;height:24px;border-radius:12px;background:rgba(120,160,140,.25);position:relative;transition:background .2s;margin-top:2px}
 .sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#dff5ea;transition:transform .2s} .sw input:checked+i{background:var(--cyan2)} .sw input:checked+i::after{transform:translateX(18px)}
@@ -570,7 +586,7 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
   </div>
   <nav class="tabs" id="tabs">
     <button data-tab="home" class="on">Home</button><button data-tab="work">Work <span class="tb" id="tbWork"></span></button>
-    <button data-tab="files">Files</button><button data-tab="system">System <span id="upDot" title="A new version of TED is ready" style="display:none;color:#eafff4;font-weight:700;line-height:1">↑</span><span class="hdot" id="hdot"></span></button>
+    <button data-tab="files">Files</button><button data-tab="english">English</button><button data-tab="system">System <span id="upDot" title="A new version of TED is ready" style="display:none;color:#eafff4;font-weight:700;line-height:1">↑</span><span class="hdot" id="hdot"></span></button>
   </nav>
   <div class="clock"><div class="t" id="clk">--:--</div><div class="d" id="date"></div></div>
   <button id="wakeBtn" style="display:none" title="Pause / resume “Hey Ted” (e.g. during a phone call)">🎧</button>
@@ -675,6 +691,10 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
     <div class="cmd"><input id="sQ" placeholder="e.g. What did order A-145 say?  or  attendance report" autocomplete="off">
       <button id="sGo">Search</button><button class="pri" id="sAsk">✨ Ask</button></div>
     <div id="sAns"></div><div id="sRes"></div><div class="why" id="sStat"></div></section>
+  <section data-tab="english" class="card enp" style="--d:.04s"><h2>✦ Three phrases for today</h2><div id="enPh"></div></section>
+  <section data-tab="english" class="card enq" style="--d:.09s"><h2>🎯 Practice <span class="n" id="enLeft">0</span></h2><div id="enQ"></div></section>
+  <section data-tab="english" class="card enm" style="--d:.14s"><h2>✎ Your own sentences</h2><div id="enMine"></div></section>
+  <section data-tab="english" class="card enw" style="--d:.19s"><h2>📈 Last 7 days</h2><div id="enWeek"></div></section>
   <section data-tab="system" class="card up" style="--d:.02s"><h2>↑ TED version</h2><div id="upBox"></div></section>
   <section data-tab="system" class="card up" style="--d:.04s"><h2>⚙ Quick settings</h2><div id="swBox"></div></section>
   <section data-tab="system" class="card hl" style="--d:.05s"><h2>🩺 Connection health</h2><div id="hlist"></div>
@@ -1320,7 +1340,7 @@ $("planBox").addEventListener("click", async e => {
 /* ================= Tabs ================= */
 let TAB = (location.hash || "#home").slice(1);
 function showTab(t){
-  if(!["home","work","files","system"].includes(t)) t = "home";
+  if(!["home","work","files","english","system"].includes(t)) t = "home";
   TAB = t;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   document.body.classList.toggle("t-home", t === "home");
@@ -1332,6 +1352,7 @@ function showTab(t){
   if(location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   if(t === "system"){ loadSystem(); renderAvatarCard(); }
   if(t === "work") renderDayReport();
+  if(t === "english") loadCoach();
   if(t === "home") requestAnimationFrame(layoutHud); else closeDrawer();
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if(b) showTab(b.dataset.tab); });
@@ -1552,11 +1573,67 @@ document.body.addEventListener("click", async e => { const b = e.target.closest(
 $("demoBtn").onclick = async () => { const on = !S.demo;
   if(!confirm(on ? "Switch to demo mode?" : "Leave demo mode and use your real connections? (They must be set up in config.yaml)")) return;
   await api("/api/settings/demo", {on}); await api("/api/system/restart", {}); toast("Restarting…"); setTimeout(() => location.reload(), 7000); };
+/* ================= English coach ================= */
+let EC = null, ecRec = null;
+async function loadCoach(){ try{ EC = await api("/api/coach"); renderCoach(); }catch(e){ toast(e.message, "err"); } }
+function renderCoach(){
+  if(!EC.enabled){ ["enQ", "enMine", "enWeek"].forEach(i => $(i).innerHTML = ""); $("enPh").innerHTML = `<div class="empty">English coach is off. Turn it on in System → Quick settings.</div>`; return; }
+  $("enPh").innerHTML = EC.phrases.map(p => `<div class="enph">${sayBtn(p.en)}<div><b>${esc(p.en)}</b><span>${esc(p.mn)}</span><em>${esc(p.tip)}</em></div></div>`).join("");
+  $("enMine").innerHTML = EC.mine.length ? `<div class="enms">${EC.mine.map(m => `<div class="enrow">${sayBtn(m.back)}<div><s>You said: ${esc(m.front)}</s><b>${esc(m.back)}</b>${m.tip ? `<em>${esc(m.tip)}</em>` : ""}</div>
+      <button data-forget="${m.id}" title="Remove this sentence" aria-label="Remove">✕</button></div>`).join("")}</div>`
+    : `<div class="empty">When you talk to TED, better versions of your sentences are saved here. If you speak Mongolian, TED shows how to say it in English.</div>`;
+  renderWeek(); renderQuestion();
+}
+function renderWeek(){
+  const w = EC.week, top = Math.max(4, ...w.days.map(d => d.en + d.mn)), t = w.days.length - 1;
+  $("enWeek").innerHTML = `<div class="enwk">${w.days.map((d, i) => `<div class="${i === t ? "now" : ""}" title="${d.en} in English, ${d.mn} in Mongolian">${d.en + d.mn || ""}
+      <i class="bmn" style="height:${d.mn/top*82}px"></i><i class="ben" style="height:${d.en/top*82}px"></i><small>${new Date(d.day + "T00:00").toLocaleDateString("en-GB", {weekday: "short"})}</small></div>`).join("")}</div>
+    <div class="enkey"><span><i style="background:var(--cyan2)"></i>English</span><span><i style="background:rgba(150,180,165,.35)"></i>Mongolian</span></div>
+    <div class="ennum">${w.total ? `You used English for <b>${w.en} of ${w.total}</b> commands${w.fixed ? `, and <b>${w.fixed}</b> had a better version` : ""}.` : "No commands yet this week."}
+      ${w.practised ? `You practised <b>${w.practised}</b> times and got <b>${w.right}</b> right.` : ""}
+      ${w.learned ? `You remember <b>${w.learned}</b> sentence${w.learned > 1 ? "s" : ""} well.` : ""} ${w.streak > 1 ? `<b>${w.streak} days</b> in a row.` : ""}</div>`;
+}
+function renderQuestion(){
+  const q = EC.question; $("enLeft").textContent = q.left || 0;
+  if(!q.left){ $("enQ").innerHTML = `<div class="empty">All done for today. New sentences come tomorrow. 👌</div>`; return; }
+  $("enQ").innerHTML = `<div class="enask">${esc(q.ask)}${q.mine ? " (your own sentence)" : ""}</div><div class="enfr">${esc(q.front)}</div>
+    <div class="enin"><button class="say" id="enMic" title="Say it" aria-label="Say it" style="width:42px;height:42px">🎙</button><input id="enA" placeholder="Your answer in English" autocomplete="off" aria-label="Your answer in English"><button class="pri" id="enGo">Check</button></div>
+    <div class="enhint" id="enHint" style="display:none">${esc(q.hint)}</div>
+    <div class="acts" style="margin-top:12px"><button id="enShow">Show a hint</button></div>`;
+  $("enShow").onclick = () => { $("enHint").style.display = ""; $("enShow").style.display = "none"; $("enA").focus(); };
+  const go = async () => { const v = $("enA").value.trim(); if(!v){ $("enA").focus(); return; }
+    $("enGo").disabled = true; try{ renderAnswer(await api(`/api/coach/${q.id}/check`, {text: v}), v); }catch(e){ toast(e.message, "err"); $("enGo").disabled = false; } };
+  $("enGo").onclick = go; $("enA").addEventListener("keydown", e => { if(e.key === "Enter") go(); });
+  $("enMic").onclick = async () => {
+    if(ecRec){ ecRec.stop(); return; }
+    const mic = $("enMic");
+    try{ mic.classList.add("rec"); ecRec = await startRec(async wav => { ecRec = null; mic.classList.remove("rec"); mic.disabled = true;
+        try{ const r = await fetch("/api/coach/listen", {method: "POST", headers: {"Content-Type": "audio/wav"}, body: wav}), d = await r.json();
+          if(!r.ok) throw new Error(d.detail || "error"); if($("enA")){ $("enA").value = d.text; $("enA").focus(); } }
+        catch(e){ toast(e.message, "err"); } finally{ mic.disabled = false; } }); }
+    catch(e){ ecRec = null; mic.classList.remove("rec"); toast("Could not open the microphone: " + e.message, "err"); }
+  };
+}
+function renderAnswer(r, said){
+  $("enLeft").textContent = r.left;
+  $("enQ").innerHTML = `<div class="enres ${r.result}"><h3>${{right: "Right!", close: "Almost right", wrong: "Not yet"}[r.result]}</h3>
+      <p>${r.result === "right" ? esc(r.correct) : r.words.map(([w, ok]) => ok ? esc(w) : `<u>${esc(w)}</u>`).join(" ")}</p>
+      ${r.result === "right" ? "" : `<p class="you">You said: ${esc(said)}</p>`}${r.tip ? `<p class="tip">${esc(r.tip)}</p>` : ""}
+      <div class="acts"><button class="pri" id="enNext">${r.left ? "Next" : "Finish"}</button><button data-speak="${esc(r.correct)}">🔊 Listen</button>
+        ${r.result === "right" ? "" : `<button id="enOk">My answer is also right</button>`}</div></div>`;
+  $("enNext").onclick = loadCoach; $("enNext").focus();
+  if($("enOk")) $("enOk").onclick = async () => { try{ await api(`/api/coach/${r.id}/accept`, {}); loadCoach(); }catch(e){ toast(e.message, "err"); } };
+}
+$("enMine").addEventListener("click", async e => { const b = e.target.closest("[data-forget]"); if(!b) return;
+  await api(`/api/coach/${b.dataset.forget}/forget`, {}); leave(b.closest(".enrow"), "leave"); setTimeout(loadCoach, 480); });
+
 /* ================= Quick settings ================= */
 const SW = {
   auto_read: ["Mark unimportant mail as read", "TED marks newsletters and automatic messages as read by itself. It never deletes or archives them, and you can undo it.",
               n => `Turn this on?${n ? `\n\nTED will also mark the ${n} unimportant messages it has already sorted as read.` : ""}\n\nYou can undo each one in the activity log.`],
-  chats: ["Show Viber, Messenger and Discord messages", "TED reads new messages from Windows notifications on this computer. It never sends a reply by itself."]
+  chats: ["Show Viber, Messenger and Discord messages", "TED reads new messages from Windows notifications on this computer. It never sends a reply by itself."],
+  followup: ["Keep talking without saying “Hey Ted” again", "After TED answers, it listens for 6 more seconds so you can go on. It never listens before you say “Hey Ted”."],
+  coach: ["English coach", "TED shows a better way to say your sentence, three phrases a day and short practice. Everything stays on this computer."]
 };
 function renderSwitches(){
   const v = S.switches || {}, html = Object.entries(SW).map(([k, [t, d]]) => `<label class="sw"><input type="checkbox" data-sw="${k}" ${v[k] ? "checked" : ""}><i></i><span><b>${t}</b>${d}</span></label>`).join("");
@@ -1678,7 +1755,7 @@ async function voiceToggle(){
         const r = await fetch("/api/voice", {method: "POST", headers: {"Content-Type": "audio/wav"}, body: wav});
         const d = await r.json(); if(!r.ok) throw new Error(d.detail || "error");
         if(d.text) $("cmdIn").value = d.text;
-        if(d.text) addTurn("me", d.text, {voice: true});
+        if(d.text) addTurn("me", d.text, {voice: true, fix: d.plan.coach});
         { const [say, extra] = planReply(d.plan); addTurn("ted", say, extra); }
         if(TAB !== "home" && TAB !== "work") showTab("home");
         handlePlan(d.plan, true);
@@ -2064,13 +2141,16 @@ try{ CONVO = JSON.parse(localStorage.getItem("ted.convo") || "[]"); }catch(e){ C
 const CVX = {};          // turn id -> plan (Run бэлдэхэд)
 function saveConvo(){ try{ localStorage.setItem("ted.convo", JSON.stringify(CONVO.slice(-40))); }catch(e){} }
 function cvTime(ts){ return new Date(ts).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}); }
+const sayBtn = t => `<button class="say" data-speak="${esc(t)}" title="Listen" aria-label="Listen">🔊</button>`;
+const fixHtml = f => !f ? "" : `<div><div class="cvfix">${sayBtn(f.better)}<div>${f.lang === "mn" ? "In English" : "Better"}: “${esc(f.better)}”${f.tip ? `<em>${esc(f.tip)}</em>` : ""}</div></div></div>`;
+document.body.addEventListener("click", e => { const b = e.target.closest("[data-speak]"); if(b) speakText(b.dataset.speak); });
 function cvTurnHtml(t){
   let x = "";
   if(t.plan && t.plan.type === "macro") x = `<div class="cvx"><button data-cvrun="${t.id}">▶ Review & run</button></div>`;
   if(t.sources && t.sources.length) x = `<div class="cvx">${t.sources.slice(0, 5).map(s => `<a href="#" data-open="${esc(s.path)}">${FICON(s.name)} ${esc(s.name)}</a>`).join("")}</div>`;
   if(t.sections && t.sections.length) x = `<div class="cvag">${t.sections.map(s => `<button data-go="${esc(s.go)}"><b>${esc(s.title)} <i>${s.items.length}</i></b>${
     s.items.slice(0, 5).map(i => `<span>${esc(i.text)}${i.sub ? `<em>${esc(/^\d{4}-\d\d-\d\d$/.test(i.sub) ? SMDATE(i.sub) : i.sub)}</em>` : ""}</span>`).join("")}${s.items.length > 5 ? `<span class="more">and ${s.items.length - 5} more</span>` : ""}</button>`).join("")}</div>`;
-  return `<div class="cv ${t.who}${t.think ? " think" : ""}" data-t="${t.id}"><small>${t.who === "me" ? "You" : "TED"} · ${cvTime(t.ts)}${t.voice ? " · 🎙" : ""}</small><span>${esc(t.text)}</span>${x}</div>`;
+  return `<div class="cv ${t.who}${t.think ? " think" : ""}" data-t="${t.id}"><small>${t.who === "me" ? "You" : "TED"} · ${cvTime(t.ts)}${t.voice ? " · 🎙" : ""}</small><span>${esc(t.text)}</span>${x}${fixHtml(t.fix)}</div>`;
 }
 function renderConvo(typeLast){
   const log = $("cvLog");
@@ -2103,11 +2183,11 @@ function planReply(r){
 }
 async function askTed(text, fromWork){
   if(!text) return;
-  addTurn("me", text); addTurn("ted", "Thinking", {think: true});
+  const mine = addTurn("me", text); addTurn("ted", "Thinking", {think: true});
   $("cvGo").disabled = true; document.body.classList.add("busy");
   try{
     const r = await api("/api/command", {text});
-    dropThinking();
+    dropThinking(); if(r.coach) mine.fix = r.coach;
     const [say, extra] = planReply(r); addTurn("ted", say, extra);
     handlePlan(r, false);                     // Ажил табд ч мөн бэлдэнэ (Run хийх маягт)
   }catch(e){ dropThinking(); addTurn("ted", "Sorry, something went wrong: " + e.message); }
@@ -2199,6 +2279,7 @@ function renderHud(){
   if(late) chips.push(`<button class="achip amber" data-open="${(ag.overdue || []).length ? "mail" : "tasks"}"><b>${late}</b> overdue</button>`);
   const ev = S.calendar || [];
   if(ev.length) chips.push(`<button class="achip" data-open="calendar"><b>${ev.length}</b> event${ev.length > 1 ? "s" : ""} today</button>`);
+  if(S.coach) chips.push(`<button class="achip" data-open="english"><b>${S.coach}</b> English sentences to practise</button>`);
   const sig = chips.join("");
   if($("hAttn").dataset.sig !== sig){ $("hAttn").dataset.sig = sig; $("hAttn").innerHTML = sig; }
   renderBoard();
@@ -2242,7 +2323,7 @@ function renderBoard(){
 $("hRight").addEventListener("click", e => { const r = e.target.closest("[data-bact]"); if(!r) return;
   r.dataset.bact === "tasks" ? goCard("work", ".card.tk") : openDrawer("mail"); });
 $("hAttn").addEventListener("click", e => { const b = e.target.closest("[data-open]"); if(b) goWork(b.dataset.open); });
-const goWork = k => k === "tasks" ? goCard("work", ".card.tk") : openDrawer(k);
+const goWork = k => k === "tasks" ? goCard("work", ".card.tk") : k === "english" ? showTab("english") : openDrawer(k);
 
 function layoutHud(){
   const hud = $("hud"); if(hud.classList.contains("hidden")) return;
@@ -2397,7 +2478,7 @@ setInterval(async () => {
       if(!first){
         const vp = await api("/api/voice-plan");
         if(vp.plan){
-          if(vp.text){ $("cmdIn").value = vp.text; addTurn("me", vp.text, {voice: true}); }
+          if(vp.text){ $("cmdIn").value = vp.text; addTurn("me", vp.text, {voice: true, fix: vp.plan.coach}); }
           { const [say, extra] = planReply(vp.plan); addTurn("ted", say, extra); }
           if(TAB !== "home" && TAB !== "work") showTab("home");
           handlePlan(vp.plan, false);

@@ -126,7 +126,7 @@ def _today_text():
 
 
 def _handle_text(text):
-    from . import brain, engine, search, store, tasks
+    from . import engine, store, talk, tasks
     t = text.strip()
     if t in ("/start", "/help", "/menu"):
         return send("Сайн байна уу! Би TED. Тушаалаа бичих эсвэл дуут мессеж илгээнэ үү.\n"
@@ -157,19 +157,24 @@ def _handle_text(text):
         q = t.split(" ", 1)[1] if " " in t else ""
         return _send_search(q)
     # Чөлөөт тушаал
-    plan = brain.plan_command(t, engine.commands(), engine.STATE.get("metrics", []), engine.command_context())
+    plan = talk.plan(t, "telegram")
+    fix = plan.get("coach")
+    tail = f"\n\n✎ {'Better' if fix['lang'] == 'en' else 'In English'}: “{fix['better']}”" + (f"\n{fix['tip']}" if fix["tip"] else "") if fix else ""
     if plan.get("type") == "agenda":
-        from . import agenda
-        r = agenda.answer(plan.get("when") == "week")
-        return send(r["say"] + "".join(f"\n\n{s['title']}:\n" + "\n".join(f"• {i['text']}" for i in s["items"][:8]) for s in r["sections"]))
+        return send(plan["say"] + "".join(f"\n\n{s['title']}:\n" + "\n".join(f"• {i['text']}" for i in s["items"][:8]) for s in plan["sections"]) + tail)
     if plan.get("type") == "macro":
         k = _ref("proposal", {"name": plan["macro"], "params": plan.get("params", {})})
         shown = "\n".join(f"  {a}: {b}" for a, b in (plan.get("params") or {}).items() if b) or "  (параметргүй)"
-        return send(f"⚙ {plan['macro']}\n{shown}\n\n{plan.get('say', '')}",
+        return send(f"⚙ {plan['macro']}\n{shown}\n\n{plan.get('say', '')}{tail}",
                     [[{"text": "▶ Ажиллуулах", "callback_data": f"run:{k}"}, {"text": "Болих", "callback_data": "cancel"}]])
     if plan.get("type") == "files":
-        return _send_search(plan.get("query") or t, ask=True)
-    return send(plan.get("say") or "Ойлгосонгүй.")
+        return send(_sources_text(plan["say"], plan["sources"]) + tail)
+    return send((plan.get("say") or "Ойлгосонгүй.") + tail)
+
+
+def _sources_text(answer, sources):
+    src = "\n".join(f"[{i + 1}] {s['name']} ({s['folder']})" for i, s in enumerate(sources[:6]))
+    return f"🔎 {answer}\n\n{src}".strip()
 
 
 def _send_search(q, ask=True):
@@ -177,8 +182,7 @@ def _send_search(q, ask=True):
     if not q:
         return send("Юу хайх вэ? Жишээ: /find А-145 тушаал")
     r = search.ask(q) if ask else {"answer": "", "sources": search.search(q, 8)}
-    src = "\n".join(f"[{i + 1}] {s['name']} ({s['folder']})" for i, s in enumerate(r["sources"][:6]))
-    send(f"🔎 {r['answer']}\n\n{src}".strip())
+    send(_sources_text(r["answer"], r["sources"]))
 
 
 def _handle_voice(file_id, mime="audio/ogg"):

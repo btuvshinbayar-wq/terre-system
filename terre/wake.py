@@ -122,11 +122,11 @@ def _wav(chunks):
     return buf.getvalue()
 
 
-def _record_command(q):
-    """Дуудсаны дараах яриаг чимээгүй болох хүртэл (эсвэл 9 сек) бичнэ."""
+def _record_command(q, wait=4):
+    """Дуудсаны дараах яриаг чимээгүй болох хүртэл (эсвэл 9 сек) бичнэ. wait секундэд юу ч хэлээгүй бол None."""
     chunks, started, silent, t0 = [], False, 0, time.time()
     noise = None
-    while time.time() - t0 < 9:
+    while time.time() - t0 < wait + 5:
         try:
             c = q.get(timeout=1)
         except queue.Empty:
@@ -141,9 +141,39 @@ def _record_command(q):
             silent += 1
             if silent >= 12:            # 1.2 сек чимээгүй
                 break
-        elif time.time() - t0 > 4:      # 4 сек юу ч хэлээгүй
+        elif time.time() - t0 > wait:
             return None
     return _wav(chunks) if started else None
+
+
+def _talk(q, wav, loop, handler):
+    """Тушаал → хариу → (асаалттай бол) хэдэн секунд үргэлжлэлийг хүлээнэ. "Hey Ted"-ээр эхэлсэн яриа дотор л ажиллана:
+    TED ойлгосон тушаал болгоны дараа нэг удаа, юу ч хэлэхгүй эсвэл тушаал биш бол тэр дороо сонсохоо болино."""
+    from . import talk
+
+    def call(*a):
+        try:
+            return asyncio.run_coroutine_threadsafe(handler(*a), loop).result(timeout=180)
+        except Exception as e:
+            log.warning("Дуут тушаал алдаа: %s", e)
+            return False
+    first = True
+    while wav:
+        _set("thinking", "Ойлгож байна…")
+        go_on = call(wav, not first)
+        first = False
+        wait = talk.followup_seconds()
+        if not go_on or not wait or paused() or _stop.is_set():
+            return
+        time.sleep(.25)                      # хариуны сүүлийн цуурай
+        while not q.empty():
+            q.get_nowait()
+        _set("listening", "Үргэлжлүүлж болно…")
+        _beep(1500, 60)
+        wav = _record_command(q, wait)
+        if not wav:
+            _beep(700, 60)
+            call(None, True)
 
 
 def _loop(loop, handler):
@@ -199,11 +229,7 @@ def _loop(loop, handler):
                 _beep()
                 wav = _record_command(q)
                 if wav:
-                    _set("thinking", "Ойлгож байна…")
-                    try:
-                        asyncio.run_coroutine_threadsafe(handler(wav), loop).result(timeout=180)
-                    except Exception as e:
-                        log.warning("Дуут тушаал алдаа: %s", e)
+                    _talk(q, wav, loop, handler)
                 else:
                     _beep(700, 90)
                 last_cmd = time.time()

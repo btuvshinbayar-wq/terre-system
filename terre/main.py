@@ -5,6 +5,7 @@ import datetime
 import json
 import logging
 import os
+import re
 import secrets
 import time
 
@@ -375,10 +376,16 @@ def state():
         "has_gemini": bool(gemini_key()),
         "app_notif": source_enabled("app_notifications"),
         "switches": _switches(),
+        "coach": _coach_badge(),
         "avatar": _avatar_meta(),
         "voice_ok": bool(gemini_key()) or _offline_voice(),
         "update": {"version": updater.version(), "available": updater.LAST.get("available")},
     }
+
+
+def _coach_badge():
+    from . import coach
+    return coach.badge()
 
 
 def _offline_voice():
@@ -542,16 +549,9 @@ class MacroBody(BaseModel):
     params: dict = {}
 
 
-async def _plan(text):
-    plan = await asyncio.to_thread(brain.plan_command, text, engine.commands(), engine.STATE["metrics"], engine.command_context())
-    if plan.get("type") == "files":
-        from . import search
-        r = await asyncio.to_thread(search.ask, plan.get("query") or text)
-        plan = {"type": "files", "query": plan.get("query") or text, "say": r["answer"], "sources": r["sources"]}
-    elif plan.get("type") == "agenda":
-        from . import agenda
-        plan = await asyncio.to_thread(agenda.answer, plan.get("when") == "week")
-    return plan
+async def _plan(text, via="text"):
+    from . import talk
+    return await asyncio.to_thread(talk.plan, text, via)
 
 
 @app.post("/api/command")
@@ -571,12 +571,17 @@ async def voice_command(request: Request):
     if not text:
         return {"text": "", "plan": {"type": "answer", "say": _L("Сонсогдсонгүй. Дахин оролдоно уу.", "Sorry, I didn't catch that. Please try again.")}}
     journal.add("voice", f"Дуут тушаал: «{text}»", who="Та")
-    return {"text": text, "plan": await _awrap(_plan(text))}
+    return {"text": text, "plan": await _awrap(_plan(text, "voice"))}
 
 
-async def _transcribe(audio, mime="audio/wav"):
-    """Англиар хэлсэн бол компьютер дээрээ (Vosk, API-гүй), бусад үед Gemini-ээр текст болгоно."""
-    from . import stt
+async def _transcribe(audio, mime="audio/wav", short=False):
+    """Англиар хэлсэн бол компьютер дээрээ (Vosk, API-гүй), бусад үед Gemini-ээр текст болгоно.
+    short: TED-ийн асуултын хариу байж болох тул “yes”, “no” гэсэн ганц үгийг ч компьютер дээрээ таньна."""
+    from . import stt, talk
+    if short and "wav" in (mime or "") and stt.enabled():
+        text, conf = await asyncio.to_thread(stt.transcribe, audio, True)
+        if conf >= .8 and (talk.is_yes(text) or talk.is_no(text)):
+            return text
     if "wav" in (mime or "") and stt.enabled():
         text, conf = await asyncio.to_thread(stt.transcribe, audio)
         if text:
@@ -584,54 +589,116 @@ async def _transcribe(audio, mime="audio/wav"):
             return text
     if not gemini_key():
         return ""
-    return await asyncio.to_thread(brain.transcribe, audio, mime)
+    return await asyncio.to_thread(brain.transcribe, audio, mime, "followup" if short else "")
 
 
-async def _wake_command(wav):
-    """«Хэй Тэд» гэж дуудсаны дараах тушаал: текст болгох → ойлгох → (бүрэн бол) биелүүлэх → дуугаар хариулах."""
-    from . import wake
-    text = await _transcribe(wav, "audio/wav")
+def _followup():
+    from . import talk
+    return talk.followup_seconds()
+
+
+async def _say(text):
+    await voice.speak(text[:450], path=DATA / "say.mp3")
+
+
+def _show_voice(text, plan):
+    """Дуут ярианы асуулт, хариултыг самбарын ярианы хэсэгт гаргана."""
+    engine.STATE["voice_plan"] = {"text": text, "plan": plan, "ts": time.time()}
+
+
+async def _run_by_voice(cmd, params):
+    entry = await engine.run_command(cmd["name"], params, who="Дуут тушаал")
+    lines = [x.lstrip("✓→ ").strip() for x in entry.get("log", []) if x]
+    lines = [x for x in lines if ":\\" not in x and "http" not in x and not x.startswith("School Manager дээр")]
+    if entry.get("ok"):
+        return entry.get("say") or _L("Хийлээ. " + ". ".join(lines[:2]), "Done.")
+    return _L("Чадсангүй. " + " ".join(lines[:1]), "Sorry, that did not work. Please check the dashboard.")
+
+
+_unanswered = {"on": False}
+
+
+async def _wake_command(wav, followup=False):
+    """«Хэй Тэд» гэж дуудсаны дараах тушаал: текст болгох → ойлгох → (бүрэн бол) биелүүлэх → дуугаар хариулах.
+    True буцаавал wake.py хэдэн секунд үргэлжлүүлэн сонсоно ("Hey Ted" гэж дахин хэлэхгүй). wav=None: үргэлжлэл ирсэнгүй."""
+    from . import i18n, talk, wake
+    if wav is None:
+        if _unanswered["on"]:              # TED асуулт асуугаад хариу аваагүй — маягтыг самбар дээр нээж өгнө
+            _unanswered["on"] = False
+            talk.take_pending()
+            await asyncio.to_thread(_open_dashboard)
+        return False
+    text = await _transcribe(wav, "audio/wav", short=followup)
     if not text:
-        return            # тушаал биш (өөр хүнтэй ярьж буй яриа г.м.) — юу ч бичихгүй, хэлэхгүй
+        return False       # тушаал биш (өөр хүнтэй ярьж буй яриа г.м.) — юу ч бичихгүй, хэлэхгүй
     wake.STATE["heard"] = ""
+    _unanswered["on"] = False
+    pending = talk.take_pending()
+    commands = {c["name"]: c for c in engine.commands()}
+    if pending and talk.is_no(text):
+        say = _L("За, болилоо.", "Okay, I won't do it.")
+        _show_voice(text, {"type": "answer", "say": say})
+        await _say(say)
+        return True
+    if pending and talk.is_yes(text) and pending["macro"] in commands:
+        say = await _run_by_voice(commands[pending["macro"]], pending["params"])
+        _show_voice(text, {"type": "answer", "say": say})
+        await _say(say)
+        return True
     try:
-        plan = await _plan(text)
+        plan = await _plan(text, "voice")
     except Exception as e:
-        await voice.speak(_L("Ойлгож чадсангүй.", "Sorry, I didn't understand."), path=DATA / "say.mp3")
         log.warning("Дуут тушаал: %s", e)
-        return
+        await _say(_L("Ойлгож чадсангүй.", "Sorry, I didn't understand."))
+        return False
     say = plan.get("say") or ""
-    if plan.get("type") == "macro":
-        cmd = next((c for c in engine.commands() if c["name"] == plan.get("macro")), None)
-        params = {k: v for k, v in (plan.get("params") or {}).items() if str(v).strip()}
-        missing = [p["label"] for p in (cmd or {}).get("params", []) if not p.get("optional") and p["name"] not in params]
-        auto = (CFG.get("voice") or {}).get("wake", {}).get("auto_run", True)
-        if cmd and not missing and auto and not cmd.get("confirm"):
-            entry = await engine.run_command(cmd["name"], params, who="Дуут тушаал")
-            lines = [l.lstrip("✓→ ").strip() for l in entry.get("log", []) if l]
-            lines = [l for l in lines if ":\\" not in l and "http" not in l and not l.startswith("School Manager дээр")]
-            if entry.get("ok"):
-                say = entry.get("say") or (_L("Хийлээ. " + ". ".join(lines[:2]), "Done."))
-            else:
-                say = _L("Чадсангүй. " + " ".join(lines[:1]), "Sorry, that did not work. Please check the dashboard.")
+    if plan.get("type") != "macro":
+        _show_voice(text, plan)
+        await _say(say)
+        return True
+    cmd = commands.get(plan.get("macro"))
+    params = {k: v for k, v in (plan.get("params") or {}).items() if str(v).strip()}
+    missing = [p["label"] for p in (cmd or {}).get("params", []) if not p.get("optional") and p["name"] not in params]
+    auto = (CFG.get("voice") or {}).get("wake", {}).get("auto_run", True)
+    name = i18n.t(i18n.NAMES, plan.get("macro") or "")
+    ready = cmd and not missing and auto and not cmd.get("confirm")
+    if ready and not cmd.get("ask"):
+        say = await _run_by_voice(cmd, params)
+        _show_voice(text, {"type": "answer", "say": say, **({"coach": plan["coach"]} if plan.get("coach") else {})})
+        await _say(say)
+        return True
+    _show_voice(text, {**plan, "params": params})
+    talking = _followup() > 0
+    if ready and talking:                   # буцааж болох ч чухал тушаал: "Yes" гэж байж хийнэ
+        talk.ask({"macro": cmd["name"], "params": params})
+        _unanswered["on"] = True
+        detail = ", ".join(str(v) for v in params.values())
+        say = _L(f"{name}{f' ({detail})' if detail else ''}. Хийх үү?", f"{name}{f', {detail}' if detail else ''}. Shall I do it?")
+    elif missing:
+        ask_for = _L(", ", " and ").join(re.sub(r"\s*\(.*?\)", "", i18n.t(i18n.LABELS, m)) for m in missing[:2])
+        if talking:
+            _unanswered["on"] = True
+            say = say if say.rstrip().endswith("?") else _L(f"{ask_for} юу вэ?", f"{name}. Please tell me the {ask_for.lower()}.")
         else:
-            engine.STATE["voice_plan"] = {"text": text, "plan": {**plan, "params": params}, "ts": time.time()}
-            if missing:
-                say = _L(f"{plan.get('macro')} — {', '.join(missing)} хэлээгүй байна. Самбар дээр бөглөөд ажиллуулна уу.",
-                         "Some details are missing. Please fill them in on the dashboard and run it.")
-            elif cmd and cmd.get("confirm"):
-                say = _L(f"{plan.get('macro')} бэлэн. Бусдад мэдэгдэл очих тул самбар дээр шалгаад ажиллуулна уу.",
-                         "It's ready. Other people will be notified, so please check it on the dashboard and run it.")
-            else:
-                say = _L(f"{plan.get('macro')} бэлэн. Самбар дээр ажиллуулна уу.", "It's ready. Please run it on the dashboard.")
-            try:
-                from . import desktop
-                desktop.open_window("/")
-            except Exception:
-                pass
+            say = _L(f"{name} — {ask_for} хэлээгүй байна. Самбар дээр бөглөөд ажиллуулна уу.",
+                     "Some details are missing. Please fill them in on the dashboard and run it.")
+    elif cmd and cmd.get("confirm"):
+        say = _L(f"{name} бэлэн. Бусдад мэдэгдэл очих тул самбар дээр шалгаад ажиллуулна уу.",
+                 "It's ready. Other people will be notified, so please check it on the dashboard and run it.")
     else:
-        engine.STATE["voice_plan"] = {"text": text, "plan": plan, "ts": time.time()}
-    await voice.speak(say[:450], path=DATA / "say.mp3")
+        say = _L(f"{name} бэлэн. Самбар дээр ажиллуулна уу.", "It's ready. Please run it on the dashboard.")
+    if not _unanswered["on"]:
+        await asyncio.to_thread(_open_dashboard)
+    await _say(say)
+    return True
+
+
+def _open_dashboard():
+    try:
+        from . import desktop
+        desktop.open_window("/")
+    except Exception as e:
+        log.info("Самбар нээгдсэнгүй: %s", e)
 
 
 @app.get("/api/tts")
@@ -647,6 +714,52 @@ async def tts(text: str):
 @app.post("/api/macros/run")
 async def run_macro(b: MacroBody):
     return await engine.run_command(b.name, b.params)
+
+
+@app.post("/api/talk/clear")
+def talk_clear():
+    from . import talk
+    talk.clear()
+    return {"ok": True}
+
+
+# ======================= English coach =======================
+@app.get("/api/coach")
+def coach_get():
+    from . import coach
+    return coach.summary()
+
+
+@app.post("/api/coach/{cid}/check")
+def coach_check(cid: int, b: CommandBody):
+    from . import coach
+    return _wrap(coach.check, cid, b.text)
+
+
+@app.post("/api/coach/{cid}/accept")
+def coach_accept(cid: int):
+    from . import coach
+    return _wrap(coach.accept, cid)
+
+
+@app.post("/api/coach/{cid}/forget")
+def coach_forget(cid: int):
+    from . import coach
+    coach.forget(cid)
+    return {"ok": True}
+
+
+@app.post("/api/coach/listen")
+async def coach_listen(request: Request):
+    """Дасгалын хариуг микрофоноор хэлэх: WAV → англи текст (эхлээд компьютер дээрээ)."""
+    from . import stt
+    audio = await request.body()
+    text = (await asyncio.to_thread(stt.transcribe, audio, True))[0]
+    if not text and gemini_key():
+        text = await asyncio.to_thread(brain.transcribe, audio, "audio/wav", "practice")
+    if not text:
+        raise HTTPException(400, "I didn't catch that. Please try again, or type it.")
+    return {"text": text}
 
 
 @app.post("/api/sm/start")
@@ -926,11 +1039,16 @@ def settings_demo(b: dict):
 
 
 # ---- Самбарын унтраалга: config.yaml-ыг гараар засах шаардлагагүй ----
-SWITCHES = {"auto_read": ["auto_actions"], "chats": ["sources", "app_notifications", "enabled"]}
+SWITCHES = {"auto_read": ["auto_actions"], "chats": ["sources", "app_notifications", "enabled"],
+            "followup": ["voice", "wake", "followup"], "coach": ["coach", "enabled"]}
+SWITCH_MN = {"auto_read": "Чухал биш мэйлийг өөрөө уншсан болгох", "chats": "Viber, Messenger, Discord мэдэгдэл",
+             "followup": "Хариулсны дараа үргэлжлүүлэн сонсох", "coach": "English coach"}
 
 
 def _switches():
-    return {"auto_read": bool(CFG.get("auto_actions")), "chats": source_enabled("app_notifications")}
+    from . import coach
+    return {"auto_read": bool(CFG.get("auto_actions")), "chats": source_enabled("app_notifications"),
+            "followup": _followup() > 0, "coach": coach.enabled()}
 
 
 @app.post("/api/settings/switch")
@@ -939,8 +1057,7 @@ async def settings_switch(b: dict):
     if name not in SWITCHES:
         raise HTTPException(404)
     _wrap(set_config_value, SWITCHES[name], on)
-    journal.add("system", {"auto_read": "Чухал биш мэйлийг өөрөө уншсан болгох", "chats": "Viber, Messenger, Discord мэдэгдэл"}[name]
-                + (": асаав" if on else ": унтраав"), who="Та")
+    journal.add("system", SWITCH_MN[name] + (": асаав" if on else ": унтраав"), who="Та")
     if name == "chats" and on and not DEMO:
         from .connectors import notifications
         notifications.start()

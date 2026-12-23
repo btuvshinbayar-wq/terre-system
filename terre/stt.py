@@ -60,8 +60,9 @@ def model():
         return _model
 
 
-def transcribe(wav_bytes):
-    """WAV (16 kHz, mono, 16-bit) → (текст, дундаж итгэл). Танихгүй бол ("", 0)."""
+def transcribe(wav_bytes, practice=False):
+    """WAV (16 kHz, mono, 16-bit) → (текст, дундаж итгэл). Танихгүй бол ("", 0).
+    practice=True: англи дасгал — хэл нь мэдэгдэж байгаа тул итгэлцүүрийн шаардлага зөөлөн."""
     if not enabled() or not wav_bytes or not available():
         return "", 0.0
     try:
@@ -89,6 +90,8 @@ def transcribe(wav_bytes):
     min_avg = float(cfg().get("offline_min_confidence", 0.80))
     # Тод англи тушаал: 2-25 үг, дундаж итгэл өндөр, аль ч үг хэт бүдэг биш.
     # Монгол яриаг англи загвар ихэвчлэн бага итгэлтэй таньдаг тул энэ шүүлтүүрээр Gemini руу шилжинэ.
+    if practice:
+        return (text, avg) if avg >= 0.6 else ("", avg)
     if not (2 <= len(words) <= 25) or avg < min_avg or min(confs) < 0.45:
         return "", avg
     return text, avg

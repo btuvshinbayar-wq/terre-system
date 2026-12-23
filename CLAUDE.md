@@ -41,6 +41,10 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
 - `files.py`, `organizer.py` файл/хавтас цэгцлэх; `search.py` FTS5 хайлт; `tasks.py`, `calendar_write.py`;
   `updater.py` нэг товчоор шинэчлэх (helper + админ install процесс); `dayreport.py`; `journal.py` (буцаах); `health.py`; `learn.py`; `telegram_bot.py`; `desktop.py` (tray, товчлол, toast, Edge app цонх)
 - `web/index.html` самбар (Нүүр = HUD: TED реактор төвд + зангилаанууд, drawer, дуут dock; Ажил/Файл/Систем табууд)
+- `talk.py` бүх сувгийн (самбар, дуу, Telegram) нэг яриа, 15 минутын санах ой — тушаал ойлгуулахдаа үргэлж `talk.plan()`-ыг дууд;
+  `coach.py` + `phrases.json` English coach (засвар нь `plan_command`-ын `better`/`tip`-ээр ирнэ, тусдаа Gemini дуудлага хийхгүй)
+- Дуугаар: `"confirm": True` тушаал (бусдад хүрдэг) хэзээ ч дуугаар ажиллахгүй; `"ask": True` тушаал "yes"-ийг хүлээнэ. "Hey Ted"-ээс
+  өмнө сонсохгүй байх нь эзний хатуу шаардлага — үргэлжлүүлэн сонсох нь зөвхөн TED хариулсны дараах 6 секунд
 - `i18n.py` самбарын англи шошго (дотоод нэр монголоор), `stt.py` англи тушаалыг offline (Vosk) таних, `web/quick.html` товчлолын жижиг цонх
 - Суулгасан хувилбарт тохиргоо, өгөгдөл `%APPDATA%\Terre System\` (`installed.flag` байгаа үед)
 

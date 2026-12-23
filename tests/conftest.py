@@ -29,11 +29,13 @@ import pytest  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    from terre import engine, files, store
-    for t in ("items", "aliases", "activity", "tasks", "kv", "examples"):
+    from terre import coach, engine, files, store, talk
+    assert coach.enabled()
+    for t in ("items", "aliases", "activity", "tasks", "kv", "examples", "coach_said", "coach_cards", "coach_done"):
         store._db.execute(f"DELETE FROM {t}")
     store._db.commit()
     engine._sync_checked.clear()
     engine._sched_fail.clear()
+    talk.clear()
     monkeypatch.setattr(files, "scan", lambda: (0, 0))
     yield

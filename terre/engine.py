@@ -610,6 +610,9 @@ async def run_command(name, params, who="Та"):
     except Exception as e:
         entry.update(ok=False, log=[str(e)])
     STATE["macro_log"] = ([entry] + STATE["macro_log"])[:20]
+    if who != "Хуваарь":
+        from . import talk
+        talk.ran(name, params, entry)
     if entry["ok"] and not DEMO:
         errs = []
         STATE["metrics"] = await fetch_metrics(errs)

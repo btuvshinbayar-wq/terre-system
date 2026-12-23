@@ -63,11 +63,11 @@ COMMANDS = [
      "folder": "Тайлан", "file": "Цагийн тооцоо {month}.xlsx",
      "description": "Сарын багш нарын цагийн тооцоог програмын дэлгэцтэй ижил тоогоор Excel-ээр гаргана",
      "params": [MONTH]},
-    {"group": "Ирц & цаг", "name": "Сарын цагийн тооцоо хаах", "action": "lock_month",
+    {"group": "Ирц & цаг", "name": "Сарын цагийн тооцоо хаах", "action": "lock_month", "ask": True,
      "description": "Цагийн тооцоог хаасан өдрийг тэмдэглэнэ (дараа сарын хаалтын зөрүүнд ашиглана)",
      "params": [MONTH, {"name": "date", "label": "Хаах өдөр (хоосон = тухайн сарын 25)", **OPT},
                 {"name": "note", "label": "Тайлбар", **OPT}]},
-    {"group": "Ирц & цаг", "name": "Сарын хаалт цуцлах", "action": "unlock_month",
+    {"group": "Ирц & цаг", "name": "Сарын хаалт цуцлах", "action": "unlock_month", "ask": True,
      "description": "Тухайн сарын цагийн тооцооны хаалтыг цуцалж дахин засах боломжтой болгоно",
      "params": [MONTH]},
 
