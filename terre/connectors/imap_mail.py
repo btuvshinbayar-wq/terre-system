@@ -82,6 +82,77 @@ def _imap(acc):
     return m
 
 
+def _q(s):
+    """IMAP-ын хашилттай текст. imaplib өөрөө хашдаггүй тул зайтай хавтасны нэр, Message-ID эвдэрдэг."""
+    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+_LIST = re.compile(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
+
+
+def _special_folder(m, flag, configured, guesses):
+    """Хогийн сав / Илгээсэн хавтасны жинхэнэ нэр: тохиргоо → серверийн өөрийн тэмдэг (\\Trash, \\Sent) → түгээмэл нэр.
+    Gmail-д хавтасны нэр дансны хэлээр өөр байдаг тул тэмдгээр нь олох нь найдвартай."""
+    names = {}
+    for line in m.list()[1] or []:
+        if isinstance(line, tuple):            # нэр нь literal хэлбэрээр ирсэн
+            line = line[0].rsplit(b"{", 1)[0] + b'"' + line[1] + b'"'
+        g = _LIST.match(line or b"")
+        if not g:
+            continue
+        name = g["name"].decode("ascii", "ignore").strip()
+        if name.startswith('"') and name.endswith('"'):
+            name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        names[name] = g["flags"].decode("ascii", "ignore").lower().split()
+    if configured and (configured in names or not names):
+        return configured
+    for name, flags in names.items():
+        if flag in flags:
+            return name
+    low = {n.lower(): n for n in names}
+    return next((low[g] for g in guesses if g in low), None)
+
+
+def _trash_folder(m, acc):
+    return _special_folder(m, "\\trash", acc.get("trash_folder"),
+                           ("trash", "[gmail]/trash", "[gmail]/bin", "inbox.trash", "deleted items", "deleted messages", "deleted", "bin"))
+
+
+def _sent_folder(m, acc):
+    return _special_folder(m, "\\sent", acc.get("sent_folder"),
+                           ("sent", "[gmail]/sent mail", "inbox.sent", "sent items", "sent messages"))
+
+
+def _uid_move(m, uid, folder):
+    """Мэйлийг зөөнө. MOVE дэмжихгүй серверт хуулаад эх хувийг хасна. Амжилтгүй бол False (мэйл хэвээр)."""
+    try:
+        if m.uid("MOVE", uid, _q(folder))[0] == "OK":
+            return True
+    except imaplib.IMAP4.error:
+        pass
+    if m.uid("COPY", uid, _q(folder))[0] != "OK":
+        return False
+    m.uid("STORE", uid, "+FLAGS", r"(\Deleted)")
+    try:   # зөвхөн энэ мэйлийг (UIDPLUS). Дэмжихгүй бол бусад мэйлд хүрэхгүйн тулд expunge хийхгүй
+        m.uid("EXPUNGE", uid)
+    except imaplib.IMAP4.error:
+        pass
+    return True
+
+
+def _find_by_msgid(m, rfc_id):
+    if not rfc_id:
+        return None
+    typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", _q(rfc_id))
+    uids = (data[0] or b"").split() if typ == "OK" else []
+    return uids[-1].decode() if uids else None
+
+
+def _uidvalidity(m):
+    v = (m.response("UIDVALIDITY")[1] or [b"0"])[0]
+    return v.decode() if isinstance(v, bytes) else str(v)
+
+
 def _decode_body(msg):
     part = msg.get_body(preferencelist=("plain", "html"))
     if part is None:
@@ -130,11 +201,10 @@ def parse(raw, acc, uid, uidvalidity):
 def _fetch_account(acc, limit=25, days=3):
     m = _imap(acc)
     try:
-        typ, data = m.select(acc["inbox"], readonly=True)
+        typ, data = m.select(_q(acc["inbox"]), readonly=True)
         if typ != "OK":
             raise RuntimeError(f"{acc['inbox']} хавтас нээгдсэнгүй")
-        uidvalidity = (m.response("UIDVALIDITY")[1] or [b"0"])[0]
-        uidvalidity = uidvalidity.decode() if isinstance(uidvalidity, bytes) else str(uidvalidity)
+        uidvalidity = _uidvalidity(m)
         since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - days * 86400))
         typ, data = m.uid("SEARCH", None, "UNSEEN", "SINCE", since)
         uids = (data[0] or b"").split()[-limit:]
@@ -185,7 +255,7 @@ def _with_message(item, fn):
     acc = _account(item["meta"]["account"])
     m = _imap(acc)
     try:
-        m.select(acc["inbox"])
+        m.select(_q(acc["inbox"]))
         return fn(m, acc, item["meta"]["uid"])
     finally:
         try:
@@ -198,14 +268,7 @@ def apply_action(item, action):
     def do(m, acc, uid):
         m.uid("STORE", uid, "+FLAGS", r"(\Seen)")
         if action == "archive" and acc.get("archive_folder"):
-            typ, _ = m.uid("MOVE", uid, acc["archive_folder"])
-            if typ != "OK":   # MOVE дэмжихгүй сервер
-                if m.uid("COPY", uid, acc["archive_folder"])[0] == "OK":
-                    m.uid("STORE", uid, "+FLAGS", r"(\Deleted)")
-                    try:   # зөвхөн энэ мэйлийг (UIDPLUS). Дэмжихгүй бол бусад мэйлд хүрэхгүйн тулд expunge хийхгүй
-                        m.uid("EXPUNGE", uid)
-                    except Exception:
-                        pass
+            _uid_move(m, uid, acc["archive_folder"])
     _with_message(item, do)
 
 
@@ -218,20 +281,93 @@ def mark_unread(item):
 
 
 def trash(item):
-    """Хогийн сав руу зөөнө (config: trash_folder, анхдагч "Trash")."""
+    """Хогийн сав руу зөөнө. Савыг өөрөө олно (config: trash_folder-оор зааж болно). Чадахгүй бол мэйлд огт хүрэхгүй."""
     def do(m, acc, uid):
-        folder = acc.get("trash_folder") or "Trash"
-        m.uid("STORE", uid, "+FLAGS", r"(\Seen)")
-        if m.uid("MOVE", uid, folder)[0] == "OK":
-            return
-        if m.uid("COPY", uid, folder)[0] != "OK":
-            raise RuntimeError(f"'{folder}' хавтас олдсонгүй. config.yaml → trash_folder-д хогийн савны нэрийг бичнэ үү")
-        m.uid("STORE", uid, "+FLAGS", r"(\Deleted)")
+        folder = _trash_folder(m, acc)
+        if not folder:
+            raise RuntimeError("Хогийн савны хавтас олдсонгүй. config.yaml → trash_folder-д нэрийг нь бичнэ үү")
+        typ, data = m.uid("FETCH", uid, "(UID)")
+        if typ != "OK" or not any(data or []):
+            raise RuntimeError("Мэйл Inbox-д алга (өөр төхөөрөмж дээр зөөсөн эсвэл устгасан байж магадгүй)")
+        if not _uid_move(m, uid, folder):
+            raise RuntimeError(f"Мэйлийг “{folder}” руу зөөж чадсангүй")
+        return {"trashed_to": folder}
+    return _with_message(item, do)
+
+
+def untrash(item):
+    """Хогийн савнаас Inbox руу буцаана. Шинэ UID авдаг тул түүнийг буцааж хэлнэ (meta + id_alias)."""
+    acc = _account(item["meta"]["account"])
+    m = _imap(acc)
+    try:
+        rid = item["meta"].get("rfc_id")
+        if not rid:
+            raise RuntimeError("Энэ мэйлд таних дугаар (Message-ID) алга. Мэйл программаасаа буцаана уу")
+        folder = item["meta"].get("trashed_to") or _trash_folder(m, acc)
+        if not folder or m.select(_q(folder))[0] != "OK":
+            raise RuntimeError("Хогийн савны хавтас нээгдсэнгүй")
+        uid = _find_by_msgid(m, rid)
+        if not uid:
+            raise RuntimeError("Мэйл хогийн саванд алга (бүрмөсөн устсан байж магадгүй)")
+        if not _uid_move(m, uid, acc["inbox"]):
+            raise RuntimeError("Мэйлийг Inbox руу буцааж чадсангүй")
+        m.select(_q(acc["inbox"]), readonly=True)
+        new, uv = _find_by_msgid(m, rid), _uidvalidity(m)
+        return {"uid": new, "uidvalidity": uv, "id_alias": f"imap:{acc['name']}:{uv}:{new}"} if new else None
+    finally:
         try:
-            m.uid("EXPUNGE", uid)
+            m.logout()
         except Exception:
             pass
-    _with_message(item, do)
+
+
+def check_handled(items):
+    """Нээлттэй мэйлүүдийг өөр төхөөрөмж (утас, Gmail вэб) дээр аль хэдийн шийдсэн эсэх.
+    {item_id: "replied" | "moved"}. Зөвхөн уншсан мэйлийг шийдсэнд тооцохгүй."""
+    out, by_acc = {}, {}
+    for it in items:
+        by_acc.setdefault(it["meta"].get("account"), []).append(it)
+    for name, its in by_acc.items():
+        try:
+            acc = _account(name)
+        except RuntimeError:
+            continue                                   # данс идэвхгүй болсон — таамаглахгүй
+        m = _imap(acc)
+        try:
+            if m.select(_q(acc["inbox"]), readonly=True)[0] != "OK":
+                continue
+            uv = _uidvalidity(m)
+            its = [i for i in its if str(i["meta"].get("uidvalidity")) == uv]      # UID дахин дугаарлагдсан бол мэдэхгүй
+            if not its:
+                continue
+            typ, data = m.uid("FETCH", ",".join(str(i["meta"]["uid"]) for i in its), "(UID FLAGS)")
+            if typ != "OK":
+                continue
+            flags = {}
+            for d in data or []:
+                d = d[0] if isinstance(d, tuple) else d
+                g = re.search(rb"UID (\d+)", d or b"")
+                if g:
+                    flags[g[1].decode()] = (d or b"").lower()
+            for i in its:
+                f = flags.get(str(i["meta"]["uid"]))
+                if f is None or b"\\deleted" in f:
+                    out[i["id"]] = "moved"
+                elif b"\\answered" in f:
+                    out[i["id"]] = "replied"
+            rest = [i for i in its if i["id"] not in out and i["meta"].get("rfc_id")]
+            sent = _sent_folder(m, acc) if rest else None
+            if sent and m.select(_q(sent), readonly=True)[0] == "OK":
+                for i in rest:
+                    typ, data = m.uid("SEARCH", None, "HEADER", "In-Reply-To", _q(i["meta"]["rfc_id"]))
+                    if typ == "OK" and (data[0] or b"").split():
+                        out[i["id"]] = "replied"
+        finally:
+            try:
+                m.logout()
+            except Exception:
+                pass
+    return out
 
 
 def unarchive(item):
@@ -239,14 +375,13 @@ def unarchive(item):
     m = _imap(acc)
     try:
         rid = item["meta"].get("rfc_id")
-        if acc.get("archive_folder") and rid and m.select(acc["archive_folder"])[0] == "OK":
-            typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", rid)
-            for uid in (data[0] or b"").split():
+        if acc.get("archive_folder") and rid and m.select(_q(acc["archive_folder"]))[0] == "OK":
+            uid = _find_by_msgid(m, rid)
+            if uid:
                 m.uid("STORE", uid, "-FLAGS", r"(\Seen)")
-                if m.uid("MOVE", uid, acc["inbox"])[0] != "OK":
-                    m.uid("COPY", uid, acc["inbox"])
+                _uid_move(m, uid, acc["inbox"])
                 return
-        m.select(acc["inbox"])
+        m.select(_q(acc["inbox"]))
         m.uid("STORE", item["meta"]["uid"], "-FLAGS", r"(\Seen)")
     finally:
         try:
@@ -316,7 +451,7 @@ def send_reply(item, body):
         m.uid("STORE", uid, "+FLAGS", r"(\Seen \Answered)")
         if acc.get("sent_folder"):   # зарим сервер илгээсэн мэйлийг өөрөө хадгалдаггүй
             try:
-                m.append(acc["sent_folder"], r"(\Seen)", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+                m.append(_q(acc["sent_folder"]), r"(\Seen)", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
             except Exception:
                 pass
     try:
@@ -330,11 +465,11 @@ def thread_has_reply(track):
     acc = _account(track["account"])
     m = _imap(acc)
     try:
-        m.select(acc["inbox"], readonly=True)
-        typ, data = m.uid("SEARCH", None, "HEADER", "In-Reply-To", track["sent_msgid"])
+        m.select(_q(acc["inbox"]), readonly=True)
+        typ, data = m.uid("SEARCH", None, "HEADER", "In-Reply-To", _q(track["sent_msgid"]))
         if (data[0] or b"").split():
             return True
-        typ, data = m.uid("SEARCH", None, "HEADER", "References", track["sent_msgid"])
+        typ, data = m.uid("SEARCH", None, "HEADER", "References", _q(track["sent_msgid"]))
         return bool((data[0] or b"").split())
     finally:
         try:

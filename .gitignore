@@ -5,3 +5,4 @@ data/
 __pycache__/
 release/
 *.exe
+.pytest_cache/

@@ -60,6 +60,24 @@ async def mark_read(item):
     await apply_action(item, "mark_read")
 
 
+async def mark_unread(item):
+    from telethon import functions, types
+    c = await client()
+    peer = await c.get_input_entity(item["meta"]["chat_id"])
+    await c(functions.messages.MarkDialogUnreadRequest(peer=types.InputDialogPeer(peer), unread=True))
+
+
+async def check_handled(items):
+    """Чатын хамгийн сүүлийн мессеж таных болсон бол өөр төхөөрөмжөөс хариулсан гэсэн үг."""
+    c = await client()
+    out = {}
+    for it in items:
+        last = await c.get_messages(it["meta"]["chat_id"], limit=1)
+        if last and last[0].out and last[0].id > int(it["id"].rsplit(":", 1)[1]):
+            out[it["id"]] = "replied"
+    return out
+
+
 async def send_reply(item, body):
     c = await client()
     await c.send_message(item["meta"]["chat_id"], body)

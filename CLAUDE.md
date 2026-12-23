@@ -18,11 +18,15 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
   (patch: `school-manager-terre-bridge.patch`). Өгөгдөл: `sm-data-mirror.json` (эзний хавтас `D:\work\2026-2027\SchoolManager-Data`).
   Лицензийн логикт хүрэхгүй, хуучин лицензийн кодтой нийцтэй байлгана.
 - **Зохиомол нэр, өгөгдөл хэрэггүй:** School Manager-т хамаарах демо/жишээ өгөгдөл үүсгэхгүй, дутуу утгыг таамаглаж бөглөхгүй.
-- **Зардал:** Gemini — ангилахад `gemini-2.5-flash-lite`, ноорогт `gemini-2.5-flash`, `thinking_budget=0`. Токен хэмнэх
+- **Зардал:** Gemini — ангилахад `gemini-2.5-flash-lite`, ноорогт `gemini-3.5-flash-lite` (2.5-flash 2026-12-01-нд зогссон, `brain.RETIRED`), бодох токен хамгийн бага (2.5: `thinking_budget=0`, 3.x: `thinking_level="minimal"`, temperature илгээхгүй). Токен хэмнэх
   (багц ангилал, дүрмээр урьдчилан шүүх) нь чухал.
 - **Хэрэглэгчийн туршлага:** хөдөлгөөнт, Iron Man маягийн HUD самбар. Шинэ UI нэмэхдээ одоогийн хэв маягийг (cyan, reactor,
   slideIn/rise анимаци, toast) дагана.
 - **Түгээлт:** `installer/` дахь NSIS-ээр `TerreSystem-Setup-x.y.z.exe` (installer-ийн нэр, Эхлэх цэсийн нэрийг дараагийн хувилбарт TED болгоно). Python суулгах шаардлагагүй байх ёстой.
+
+- **Найдвартай ажиллагаа:** буцаалт жинхэнэ мэйл дээр хийгдэх ёстой — чадахгүй бол алдаа гарга, худлаа "буцаалаа" гэж бүү бич
+  (`engine._revert`). Gemini тасарсан үед мэйлийг "чухал биш" гэж бүү шийд (`brain.provisional` → `engine._retriage`).
+  Хуваарьт ажлыг яг минутаар бүү тулга (`engine._sched_missed` алгассаныг нөхнө).
 
 ## Бүтэц (товч)
 - `wake.py` дуудах үг «Хэй Тэд» (Vosk, offline) → тушаалыг Gemini-ээр ойлгож биелүүлнэ
@@ -36,5 +40,7 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
 
 ## Хөгжүүлэх
 - Демо: `config.yaml`-д `demo_mode: true` → `python -m terre` (холболтгүйгээр бүх зүйл ажиллана)
+- Тест: `python -m pytest -q tests` — өөрчлөлт бүрийн өмнө, дараа. `test_imap_live.py` нь localhost:9993 дээр Gmail шиг хавтастай
+  IMAP сервер (Dovecot) байвал л ажиллана, үгүй бол алгасна
 - Шалгалт: `python -m py_compile terre/*.py terre/connectors/*.py`, демо горимоор сервер асааж самбарыг браузераар шалгах
 - Дэлгэрэнгүй: `docs/PROJECT.md`

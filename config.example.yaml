@@ -35,7 +35,7 @@ server:
 
 gemini:
   api_key: ""                  # https://aistudio.google.com/apikey (эсвэл GEMINI_API_KEY орчны хувьсагч)
-  model: "gemini-2.5-flash"         # ноорог, өдрийн мэдээлэл, тушаал
+  model: "gemini-3.5-flash-lite"    # ноорог, өдрийн мэдээлэл, тушаал (gemini-2.5-flash 2026-12-01-нд зогссон; үнэ ижил)
   fast_model: "gemini-2.5-flash-lite"   # мэйл ангилах, файл ангилах (хямд)
 
 voice:
@@ -79,6 +79,7 @@ sources:
       smtp_port: 465                    # 465 = SSL, 587 = STARTTLS
       # username: ""                    # хоосон = email
       # archive_folder: "Archive"       # архивлах хавтас (сервер бүрт өөр: "INBOX.Archive" гэх мэт)
+      # trash_folder: "Trash"           # хоосон = TED өөрөө олно
       # sent_folder: "Sent"             # илгээсэн мэйлийн хуулбар ("INBOX.Sent", "Sent Items"...)
     - name: "Gmail 2"
       enabled: false

@@ -30,7 +30,11 @@ _db.commit()
 # status: moved | suggested | ignored | undone
 
 SKIP_EXT = {".crdownload", ".part", ".tmp", ".download", ".lnk", ".url", ".ini", ".partial", ".opdownload"}
-DANGEROUS_ATTACH = {".exe", ".bat", ".cmd", ".js", ".vbs", ".scr", ".msi", ".ps1", ".jar", ".com", ".hta"}
+DANGEROUS_ATTACH = {".exe", ".bat", ".cmd", ".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh", ".scr", ".pif", ".cpl", ".msi", ".msix",
+                    ".appx", ".appinstaller", ".ps1", ".jar", ".com", ".hta", ".chm", ".reg", ".lnk", ".url", ".scf",
+                    ".iso", ".img", ".vhd", ".vhdx"}      # диск дүрс доторх файлд Windows-ийн тэмдэг дамждаггүй
+ZONE = ":Zone.Identifier"
+ZONE_INTERNET = "[ZoneTransfer]\r\nZoneId=3\r\n"
 
 
 def cfg():
@@ -221,10 +225,43 @@ def _attach_meta(path):
     return dict(r) if r else None
 
 
+def _zone_read(path):
+    """Windows-ийн “интернэтээс ирсэн” тэмдэг (Mark of the Web). Байхгүй бол None."""
+    if os.name != "nt":
+        return None
+    try:
+        with open(path + ZONE, encoding="utf-8", errors="ignore", newline="") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _zone_write(path, text=ZONE_INTERNET):
+    """Тэмдэг тавьснаар Word/Excel Protected View-д нээж, макро ажиллуулахгүй. Файлын огноог хэвээр үлдээнэ.
+    NTFS биш диск (USB г.м.) дэмждэггүй — тэгвэл алгасна."""
+    if os.name != "nt":
+        return
+    try:
+        st = os.stat(path)
+        with open(path + ZONE, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        os.utime(path, (st.st_atime, st.st_mtime))
+    except OSError as e:
+        log.info("Zone тэмдэг тавьж чадсангүй %s: %s", path, e)
+
+
+def _shift(src, dest):
+    """Файлыг зөөнө. Өөр диск рүү зөөхөд алдагддаг “интернэтээс ирсэн” тэмдгийг авч үлдэнэ."""
+    zone = _zone_read(src)
+    shutil.move(src, dest)
+    if zone and _zone_read(dest) is None:
+        _zone_write(dest, zone)
+
+
 def _move(src, cat, base=None, newname=None):
     dest = _unique(os.path.join(base or root(), cat, newname or os.path.basename(src)))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    shutil.move(src, dest)
+    _shift(src, dest)
     return dest
 
 
@@ -306,7 +343,7 @@ def undo(fid):
         raise FileNotFoundError(f["dest"])
     back = _unique(f["src"])
     os.makedirs(os.path.dirname(back), exist_ok=True)
-    shutil.move(f["dest"], back)
+    _shift(f["dest"], back)
     _set(fid, status="undone")
 
 
@@ -357,14 +394,16 @@ def stats():
 
 def save_attachment(filename, data, sender="", date=None):
     """Мэйлийн хавсралтыг _Ирсэн рүү хадгална (дараагийн скан ангилж, нэрлэж, зөөнө). Токен зарцуулахгүй."""
-    ext = os.path.splitext(filename)[1].lower()
-    if ext in DANGEROUS_ATTACH:
-        log.info("Аюултай төрлийн хавсралт алгаслаа: %s", filename)
+    # Харагдахгүй тэмдэгт (өргөтгөлийг эргүүлж харуулдаг U+202E г.м.) болон төгсгөлийн цэг, зайг авна:
+    # Windows "a.exe." нэрийг "a.exe" болгодог тул шалгалтыг тойрох боломжтой байсан
+    safe = "".join(ch for ch in filename if ch.isprintable() and ch not in '<>:"/\\|?*').strip().rstrip(". ") or "attachment"
+    if os.path.splitext(safe)[1].lower() in DANGEROUS_ATTACH:
+        log.info("Аюултай төрлийн хавсралт алгаслаа: %s", safe)
         return None
-    safe = "".join(ch for ch in filename if ch not in '<>:"/\\|?*').strip() or "attachment"
     dest = _unique(os.path.join(inbox(), safe))
     with open(dest, "wb") as f:
         f.write(data)
+    _zone_write(dest)
     # Шинэ файл min_age шүүлтэд баригдахгүйн тулд хугацааг нь хуучруулна
     old = time.time() - 3600
     os.utime(dest, (old, old))

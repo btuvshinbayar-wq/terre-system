@@ -14,7 +14,6 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 import threading
 import time
 
@@ -349,7 +348,7 @@ def _apply_worker(jid):
                     raise FileNotFoundError("файл байхгүй болсон")
                 dest = files._unique(r["dest"])
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
-                shutil.move(r["src"], dest)
+                files._shift(r["src"], dest)
             with _lock:
                 _db.execute("UPDATE plan SET status='done', dest=? WHERE id=?", (dest or r["dest"], r["id"]))
             ok += 1
@@ -393,7 +392,7 @@ def _undo_worker(jid):
             if r["kind"] != "rmdir" and os.path.exists(r["dest"]):
                 back = files._unique(r["src"])
                 os.makedirs(os.path.dirname(back), exist_ok=True)
-                shutil.move(r["dest"], back)
+                files._shift(r["dest"], back)
             with _lock:
                 _db.execute("UPDATE plan SET status='undone' WHERE id=?", (r["id"],))
         except Exception as e:

@@ -70,6 +70,10 @@ async def undo(aid):
             mod = engine._connector(item["source"])
             if hasattr(mod, "unarchive"):
                 await engine._call(mod.unarchive, item)
+        elif item:
+            await engine.revert_auto_read(item)
+        if item and u.get("sync_off"):       # та буцаасан бол дараагийн шалгалтаар дахин хаахгүй
+            store.set_meta(u["item"], {**item["meta"], "sync_off": True})
         store.update(u["item"], status=u["prev"])
     elif t == "msg_action":
         await engine.revert_msg_action(u)

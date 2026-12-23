@@ -2108,7 +2108,7 @@ function renderBoard(){
   noChat(S.auto).forEach(it => done.push(bRow("ok", it.summary || it.subject,
     `<b>${esc(srcName(it))}</b> · ${it.status === "auto_done" ? "TED " + (act[it.action] || "handled") : "sorted by TED"}`, "mail")));
   noChat(S.done).forEach(it => done.push(bRow("ok", it.summary || it.subject,
-    `<b>${esc(srcName(it))}</b> · ${it.status === "sent" ? "reply sent" : "skipped"}`, "mail")));
+    `<b>${esc(srcName(it))}</b> · ${{sent: "reply sent", handled: "handled on another device"}[it.status] || "skipped"}`, "mail")));
   (S.tasks.done || []).slice(0, 5).forEach(t => done.push(bRow("ok", t.title, `<b>TASK</b> · done`, "tasks")));
   const o = open.join("") || `<div class="bdempty">Nothing open. 👌</div>`, d = done.join("") || `<div class="bdempty">Nothing yet today.</div>`;
   if($("bOpen").dataset.sig !== o){ $("bOpen").dataset.sig = o; $("bOpen").innerHTML = o; [...$("bOpen").children].forEach((c, i) => c.style.animationDelay = Math.min(i, 12)*.04 + "s"); }

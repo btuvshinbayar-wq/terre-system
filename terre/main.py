@@ -339,7 +339,7 @@ def state():
         "urgent": store.by_status(["urgent"], 30),
         "pending": store.by_status(["pending"], 50),
         "auto": store.by_status(["auto", "auto_done"], 40),
-        "done": store.by_status(["sent", "dismissed"], 15),
+        "done": store.by_status(["sent", "dismissed", "handled"], 15),
         "sm": DEMO or engine.sm_enabled(),
         "macros": _commands_for_ui(),
         "sm_running": engine.STATE.get("sm_running"),
@@ -923,7 +923,6 @@ def system_action(action: str):
             os.startfile(str(HOME))
     elif action == "restart":
         import subprocess
-        import sys
         from .config import python_exe
         subprocess.Popen([python_exe(), "-m", "terre", "--restart"], cwd=str(ROOT))
         LOOP.call_later(0.5, lambda: os._exit(0))

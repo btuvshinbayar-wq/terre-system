@@ -15,6 +15,8 @@ _db.execute(
         category TEXT, summary TEXT, reason TEXT, action TEXT, draft TEXT,
         status TEXT, meta TEXT, created TEXT, updated TEXT)"""
 )
+# Мэйлийг хогийн савнаас буцаахад серверт шинэ дугаар авдаг — түүнийг шинэ мэйл гэж андуурахгүйн тулд
+_db.execute("CREATE TABLE IF NOT EXISTS aliases(id TEXT PRIMARY KEY, item TEXT)")
 _db.commit()
 
 # Төлөвүүд:
@@ -24,6 +26,7 @@ _db.commit()
 #   auto_done - TED өөрөө шийдсэн (архивласан / уншсан болгосон)
 #   sent      - хариу илгээгдсэн
 #   dismissed - та алгассан
+#   handled   - өөр төхөөрөмж дээр (утас, вэб) хариулсан эсвэл зөөсөн
 
 
 def _row(r):
@@ -34,7 +37,29 @@ def _row(r):
 
 def exists(item_id):
     with _lock:
-        return _db.execute("SELECT 1 FROM items WHERE id=?", (item_id,)).fetchone() is not None
+        return _db.execute("SELECT 1 FROM items WHERE id=? UNION SELECT 1 FROM aliases WHERE id=?",
+                           (item_id, item_id)).fetchone() is not None
+
+
+def add_alias(alias, item_id):
+    with _lock:
+        _db.execute("INSERT OR REPLACE INTO aliases VALUES (?,?)", (alias, item_id))
+        _db.commit()
+
+
+def set_meta(item_id, meta):
+    """meta-г солино, гэхдээ updated-д хүрэхгүй (эзэн өөрөө оролцсон эсэхийг updated-ээр мэддэг)."""
+    with _lock:
+        _db.execute("UPDATE items SET meta=? WHERE id=?", (json.dumps(meta, ensure_ascii=False), item_id))
+        _db.commit()
+
+
+def to_retriage(limit=20):
+    """Gemini ажиллахгүй үед түр ангилсан, эзэн хараахан хөндөөгүй мессежүүд (хуучнаас нь)."""
+    with _lock:
+        rows = _db.execute("SELECT * FROM items WHERE status IN ('pending','urgent') AND created=updated "
+                           "AND json_extract(meta,'$.retriage') IS NOT NULL ORDER BY created LIMIT ?", (limit,)).fetchall()
+    return [_row(r) for r in rows]
 
 
 def insert(item, triage, status):

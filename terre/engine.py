@@ -1,8 +1,10 @@
 """TED-ийн гол мөчлөг: эх сурвалжуудаас татах -> ангилах -> (зөвшөөрөгдсөн бол) шийдэх -> хадгалах."""
 import asyncio
-import collections
+import datetime
 import inspect
+import json
 import logging
+import time
 
 from . import brain, demo, files, health, journal, learn, notify, store, tasks, voice
 from .config import CFG, DEMO, now, source_enabled
@@ -139,6 +141,99 @@ async def save_attachments(item, errors):
         return 0
 
 
+async def _auto_act(it, t, errors):
+    """Ангиллаас төлөв гаргаж, зөвшөөрсөн бол чухал бишийг уншсан болгоно."""
+    if t.get("action") == "archive":      # эзний дүрэм: чухал биш мэйлийг архивлахгүй, зөвхөн уншсан болгоно
+        t["action"] = "mark_read"
+    status = {"auto": "auto", "approve": "pending", "urgent": "urgent"}[t["category"]]
+    if status == "auto" and CFG.get("auto_actions") and t["action"] != "none" and not DEMO:
+        try:
+            await _call(_connector(it["source"]).apply_action, it, t["action"])
+            status = "auto_done"
+        except Exception as e:
+            errors.append(f"Автомат үйлдэл ({it['source']}): {e}")
+    return status
+
+
+async def _after_triage(it, t, status, errors):
+    """Журнал, даалгавар."""
+    if status == "auto_done":
+        journal.add("archive", f"Уншсан болгов: {it.get('sender')} — {it.get('subject')}"[:200],
+                    t.get("reason", ""), undo={"type": "msg_status", "item": it["id"], "prev": "auto"})
+    if status != "auto":
+        for tid in tasks.from_triage(it, t):
+            tk = tasks.get(tid)
+            journal.add("task", f"Даалгавар үүсгэв: {tk['title']}" + (f" (хугацаа {tk['due']})" if tk.get("due") else ""),
+                        tk.get("source_label", ""), undo={"type": "task", "id": tid, "delete": True})
+
+
+MAX_RETRIAGE = 5
+
+
+async def _retriage(errors):
+    """Gemini тасарсан үед түр ангилсан мессежийг дахин ангилна → (шинээр яаралтай болсон, Gemini одоо ч тасарсан эсэх).
+    Эзэн аль хэдийн хөндсөн мессежид хүрэхгүй (store.to_retriage)."""
+    urgent, fails, worked, failed = [], 0, False, []
+    for item in store.to_retriage(20):
+        t = await asyncio.to_thread(brain.triage, item)
+        if t.pop("provisional", False):
+            fails += 1
+            failed.append(item)
+            if fails >= 2 and not worked:         # Gemini одоо ч ажиллахгүй байна
+                break
+            continue
+        worked = True
+        now_item = store.get(item["id"])
+        if not now_item or now_item["updated"] != item["updated"]:      # энэ хооронд эзэн өөрөө шийдсэн
+            continue
+        meta = {k: v for k, v in item["meta"].items() if k != "retriage"}
+        status = await _auto_act(item, t, errors)
+        store.update(item["id"], meta=json.dumps(meta, ensure_ascii=False), status=status,
+                     **{k: t.get(k) or "" for k in ("category", "summary", "reason", "action", "draft")})
+        await _after_triage(item, t, status, errors)
+        if status == "urgent" and item["status"] != "urgent":
+            urgent.append({**item, **t})
+    if worked:      # Gemini ажиллаж байхад ч бүтэхгүй байгаа мессежийг 5 удаагийн дараа түр ангиллаар нь үлдээнэ
+        for item in failed:
+            n = int(item["meta"].get("retriage") or 0) + 1
+            meta = {k: v for k, v in item["meta"].items() if k != "retriage"}
+            store.set_meta(item["id"], meta if n >= MAX_RETRIAGE else {**meta, "retriage": n})
+    return urgent, bool(failed) and not worked
+
+
+_sync_checked = {}          # item id -> сүүлд шалгасан хугацаа
+SYNC_PER_CYCLE = 20
+
+
+async def _sync_handled():
+    """Утас, вэбээс аль хэдийн хариулсан эсвэл зөөсөн мессежийг TED-ийн нээлттэй жагсаалтаас хаана.
+    Зөвхөн УНШСАН мессежийг хаахгүй — та хариулах ёстой хэвээр. Чадахгүй эх сурвалж (Viber, Messenger…) хэвээр үлдэнэ."""
+    items = [i for i in store.by_status(["urgent", "pending"], 300)
+             if i["source"] in ("gmail", "outlook", "imap", "telegram") and not i["meta"].get("sync_off")]
+    for k in set(_sync_checked) - {i["id"] for i in items}:
+        _sync_checked.pop(k)
+    items = sorted(items, key=lambda i: _sync_checked.get(i["id"], 0))[:SYNC_PER_CYCLE]
+    by_src = {}
+    for i in items:
+        by_src.setdefault(i["source"], []).append(i)
+    for src, its in by_src.items():
+        try:
+            got = await _call(_connector(src).check_handled, its)
+        except Exception as e:                    # холболтын алдааг мэйл татах хэсэг мэдээлдэг
+            log.info("Өөр төхөөрөмж дээр шийдсэнийг шалгаж чадсангүй (%s): %s", src, e)
+            continue
+        for i in its:
+            _sync_checked[i["id"]] = time.time()
+            why = got.get(i["id"])
+            cur = store.get(i["id"]) if why else None
+            if not cur or cur["status"] != i["status"]:
+                continue
+            store.update(i["id"], status="handled")
+            journal.add("mail", f"{'Өөр төхөөрөмжөөс хариулсан' if why == 'replied' else 'Өөр төхөөрөмж дээр зөөсөн'}: "
+                                f"{i.get('sender')} — {i.get('subject')}"[:200],
+                        undo={"type": "msg_status", "item": i["id"], "prev": i["status"], "sync_off": True})
+
+
 async def run_cycle():
     """Нэг удаагийн шалгалт. Шинэ яаралтай зүйлсийн жагсаалтыг буцаана."""
     async with _cycle_lock:
@@ -152,28 +247,25 @@ async def run_cycle():
                 await _handle_blocked(it, errors)
             fresh = [i for i in fresh if sender_key(i) not in bl]
         fresh = fresh[:MAX_TRIAGE_PER_CYCLE]
+        down = False
+        if not DEMO:
+            await _sync_handled()
+            again, down = await _retriage(errors)
+            new_urgent += again
+        fails = 1 if down else 0
         for it in fresh:
-            t = await asyncio.to_thread(brain.triage, it)
-            if t.get("action") == "archive":      # эзний дүрэм: чухал биш мэйлийг архивлахгүй, зөвхөн уншсан болгоно
-                t["action"] = "mark_read"
-            status = {"auto": "auto", "approve": "pending", "urgent": "urgent"}[t["category"]]
-            if status == "auto" and CFG.get("auto_actions") and t["action"] != "none" and not DEMO:
-                try:
-                    await _call(_connector(it["source"]).apply_action, it, t["action"])
-                    status = "auto_done"
-                except Exception as e:
-                    errors.append(f"Автомат үйлдэл ({it['source']}): {e}")
+            # Gemini дараалан 2 удаа хариулаагүй бол үлдсэнийг хүлээлгэхгүй (хүсэлт бүр 90 сек хүртэл гацдаг)
+            t = brain.provisional(it) if fails >= 2 else await asyncio.to_thread(brain.triage, it)
+            if t.pop("provisional", False):
+                fails += 1
+                it["meta"] = {**it.get("meta", {}), "retriage": 0}
+            else:
+                fails = 0
+            status = await _auto_act(it, t, errors)
             store.insert(it, t, status)
-            if status == "auto_done":
-                journal.add("archive", f"{'Архивлав' if t['action'] == 'archive' else 'Уншсан болгов'}: {it.get('sender')} — {it.get('subject')}"[:200],
-                            t.get("reason", ""), undo={"type": "msg_status", "item": it["id"], "prev": "auto",
-                                                       "unarchive": t["action"] == "archive"})
+            await _after_triage(it, t, status, errors)
             if status != "auto":
                 await save_attachments(it, errors)
-                for tid in tasks.from_triage(it, t):
-                    tk = tasks.get(tid)
-                    journal.add("task", f"Даалгавар үүсгэв: {tk['title']}" + (f" (хугацаа {tk['due']})" if tk.get("due") else ""),
-                                tk.get("source_label", ""), undo={"type": "task", "id": tid, "delete": True})
             if status == "urgent":
                 new_urgent.append({**it, **t})
         if DEMO:
@@ -283,7 +375,6 @@ BLOCK_KEY = "blocked_senders"
 
 
 def blocked():
-    import json
     try:
         return json.loads(learn.kv_get(BLOCK_KEY, "[]")) or []
     except ValueError:
@@ -291,7 +382,6 @@ def blocked():
 
 
 def _save_blocked(lst):
-    import json
     learn.kv_set(BLOCK_KEY, json.dumps(sorted(set(lst)), ensure_ascii=False))
 
 
@@ -302,7 +392,6 @@ def sender_key(item):
 
 def _merge_meta(item_id, item, res):
     if isinstance(res, dict) and res:
-        import json
         store.update(item_id, meta=json.dumps({**item["meta"], **res}, ensure_ascii=False))
 
 
@@ -358,18 +447,44 @@ async def block(item_id, who="Та"):
     return key
 
 
+# Эдгээрт TED гадна талд юу ч өөрчилдөггүй (зөвхөн өөрийн жагсаалтаас хасдаг) тул буцаахдаа ч зөвхөн төлөвөө сэргээнэ
+LOCAL_ONLY = ("gchat", "viber", "discord", "messenger")
+
+
+async def _revert(item, how):
+    """Үйлдлийг ЖИНХЭНЭ мэйл дээр буцаана. Чадахгүй бол алдаа — журнал худлаа "буцаалаа" гэж хэлэхгүй."""
+    if DEMO or item["source"] in LOCAL_ONLY:
+        return
+    fn = getattr(_connector(item["source"]), how, None)
+    if not fn:
+        raise RuntimeError(f"{item['source']}: энэ үйлдлийг TED буцааж чадахгүй. Программ дээр нь өөрөө буцаана уу")
+    res = await _call(fn, item)
+    if isinstance(res, dict) and res:
+        alias = res.pop("id_alias", None)
+        _merge_meta(item["id"], item, res)
+        if alias:
+            store.add_alias(alias, item["id"])
+
+
+async def revert_auto_read(item):
+    """TED (эсвэл “Хийх” товч) уншсан болгосон мэйлийг дахин уншаагүй болгоно."""
+    if item["status"] == "auto_done" and item.get("action") == "mark_read":
+        await _revert(item, "mark_unread")
+
+
 async def revert_msg_action(u):
     """journal.undo-оос дуудагдана."""
     item = store.get(u["item"])
-    if item and not DEMO and u.get("revert"):
-        mod = _connector(item["source"])
-        fn = getattr(mod, u["revert"], None)
-        if fn:
-            await _call(fn, item)
+    if item and u.get("revert"):
+        await _revert(item, u["revert"])
     if u.get("unblock"):
         _save_blocked([b for b in blocked() if b != u["unblock"]])
     if item:
         store.update(u["item"], status=u["prev"])
+
+
+def _undo_of(source):
+    return "untrash" if source in ("gmail", "outlook", "imap") else "mark_unread"
 
 
 async def _handle_blocked(it, errors):
@@ -392,7 +507,7 @@ async def _handle_blocked(it, errors):
     store.insert(it, {"category": "auto", "summary": f"{it.get('sender')}: {it.get('subject')}", "reason": "Блоклосон илгээгч",
                       "action": "none", "draft": ""}, "blocked")
     journal.add("mail", f"Блоклосон илгээгчийн мэйлийг хогийн сав руу зөөв: {it.get('sender')} — {it.get('subject')}"[:200],
-                who="TED", undo={"type": "msg_action", "item": it["id"], "prev": "auto", "revert": "untrash"})
+                who="TED", undo={"type": "msg_action", "item": it["id"], "prev": "auto", "revert": _undo_of(it["source"])})
 
 
 async def sm_plan_status(plan_id, status="биелсэн", who="Та"):
@@ -476,10 +591,74 @@ async def day_report(force=False):
     return rep
 
 
+def _hm(v, default="08:30"):
+    """"17:30" → (17, 30). YAML хашилтгүй 17:30-ыг 1050 гэсэн тоо болгож уншдаг тул түүнийг ч ойлгоно."""
+    try:
+        h, m = divmod(v, 60) if isinstance(v, int) else (int(x) for x in str(v).split(":")[:2])
+        if 0 <= h < 24 and 0 <= m < 60:
+            return h, m
+    except (TypeError, ValueError):
+        pass
+    log.warning("Хуваарийн цаг буруу: %r → %s", v, default)
+    return _hm(default)
+
+
+def last_due(at, n=None):
+    """Энэ хуваарийн хамгийн сүүлд болох ёстой байсан мөч (өнөөдөр, цаг нь болоогүй бол өчигдөр)."""
+    n = n or now()
+    h, m = _hm(at)
+    d = n.replace(hour=h, minute=m, second=0, microsecond=0)
+    return d if d <= n else d - datetime.timedelta(days=1)
+
+
+def _sched_missed(key, at, n=None):
+    """Сүүлд хийснээс хойш хуваарьт цаг нь өнгөрсөн эсэх. Компьютер унтарсан, унтаа байсан ч дараа нь нөхнө.
+    Анх удаа харж буй хуваарийг одооноос эхэлж тоолно (асмагцаа гэнэт ажиллуулахгүй)."""
+    n = n or now()
+    raw = learn.kv_get("sched:" + key)
+    if not raw:
+        learn.kv_set("sched:" + key, n.isoformat())
+        return False
+    return datetime.datetime.fromisoformat(raw) < last_due(at, n)
+
+
+def _sched_done(key, n=None):
+    learn.kv_set("sched:" + key, (n or now()).isoformat())
+
+
+_sched_fail = {}            # key -> (дараалсан алдааны тоо, дахин оролдох хугацаа)
+SCHED_RETRY = (600, 1800)   # 10 мин, 30 мин — дараа нь тухайн удаагийнхыг алгасаж мэдэгдэнэ
+
+
+async def _run_job(job):
+    key = "sm:" + job["command"]
+    fails, wait = _sched_fail.get(key, (0, 0))
+    if time.time() < wait or not _sched_missed(key, job.get("at")):
+        return
+    log.info("Хуваарьт тушаал: %s", job["command"])
+    r = await run_command(job["command"], job.get("params") or {}, who="Хуваарь")
+    if r["ok"]:
+        _sched_fail.pop(key, None)
+        _sched_done(key)
+    elif fails < len(SCHED_RETRY):
+        _sched_fail[key] = (fails + 1, time.time() + SCHED_RETRY[fails])
+    else:
+        _sched_fail.pop(key, None)
+        _sched_done(key)
+        from .config import EN
+        why = " ".join(r["log"])[:150]
+        journal.add("system", f"Хуваарьт ажил бүтсэнгүй: {job['command']}", why, who="Хуваарь")
+        if EN():
+            from . import i18n
+            notify.info("Scheduled job failed", f"{i18n.command_for_ui({'name': job['command']}).get('title') or job['command']}: {why}")
+        else:
+            notify.info("Хуваарьт ажил бүтсэнгүй", f"{job['command']}: {why}")
+
+
 async def scheduler_loop():
     """Хуваарьт ажлууд: өдрийн тайлан, даалгаврын сануулга, School Manager-ийн тушаалууд."""
     from . import dayreport
-    done = set()
+    started = time.time()
     while True:
         await asyncio.sleep(30)
         try:
@@ -487,20 +666,18 @@ async def scheduler_loop():
                 await day_report()
             elif dayreport.due_now(STATE.get("day_report_day")):
                 STATE["day_report_day"] = now().strftime("%Y-%m-%d")
-            hm, day = now().strftime("%H:%M"), now().strftime("%Y-%m-%d")
             remind_at = (CFG.get("tasks") or {}).get("remind_at", "08:30")
-            if hm == remind_at and (day, "remind") not in done:
-                done.add((day, "remind"))
+            if last_due(remind_at).date() == now().date() and _sched_missed("remind", remind_at):
+                _sched_done("remind")
                 soon = tasks.due_soon(1)
                 if soon:
                     notify.tasks_due(soon)
         except Exception:
             log.exception("Хуваарьт ажил алдаа")
-        if DEMO or not sm_enabled():
+        if DEMO or not sm_enabled() or time.time() - started < 120:      # асах үеийн ачааллыг өнгөрөөнө
             continue
-        hm, day = now().strftime("%H:%M"), now().strftime("%Y-%m-%d")
         for job in CFG.get("school_manager", {}).get("schedule") or []:
-            if job.get("at") == hm and (day, job["command"]) not in done:
-                done.add((day, job["command"]))
-                log.info("Хуваарьт тушаал: %s", job["command"])
-                await run_command(job["command"], job.get("params", {}), who="Хуваарь")
+            try:
+                await _run_job(job)
+            except Exception:
+                log.exception("Хуваарьт тушаал алдаа")

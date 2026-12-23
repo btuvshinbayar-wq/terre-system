@@ -46,21 +46,35 @@ def _gemini():
     return _client
 
 
+# Google 2026-12-01-ээс gemini-2.5-flash-ийг зогсоож, хүсэлтийг gemini-3.5-flash-lite руу шилжүүлсэн (үнэ ижил).
+# config.yaml-д хуучин нэр үлдсэн байсан ч шинэ загварыг зөв тохиргоотой нь шууд дуудна.
+RETIRED = {"gemini-2.5-flash": "gemini-3.5-flash-lite"}
+DEFAULT_MODEL, DEFAULT_FAST = "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"
+
+
 def _model():
-    return CFG.get("gemini", {}).get("model", "gemini-2.5-flash")
+    m = (CFG.get("gemini") or {}).get("model") or DEFAULT_MODEL
+    return RETIRED.get(m, m)
 
 
 def _fast():
-    return CFG.get("gemini", {}).get("fast_model") or _model()
+    m = (CFG.get("gemini") or {}).get("fast_model") or _model()
+    return RETIRED.get(m, m)
 
 
 def _cfg(model=None, **kw):
-    """Gemini тохиргоо. 2.5 загварт 'бодох' токеныг унтраана (зардлын ~80% хэмнэлт).
-    Gemini 3.x загварууд thinking_budget-ийг хүлээж авдаггүй (400 INVALID_ARGUMENT) — тэдэнд анхдагч
-    (Flash-Lite-д хамгийн бага) бодох түвшнийг үлдээнэ."""
+    """Gemini тохиргоо — "бодох" токеныг хамгийн бага байлгана (зардал).
+    2.5: thinking_budget=0. 3.x: thinking_level="minimal"; temperature зэрэг тохиргоог загвар үл тоодог,
+    дараагийн хувилбаруудад алдаа өгөх тул илгээхгүй."""
     from google.genai import types
-    if model and str(model).startswith("gemini-2"):
+    if str(model or "").startswith("gemini-2"):
         return types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_budget=0), **kw)
+    kw = {k: v for k, v in kw.items() if k not in ("temperature", "top_p", "top_k")}
+    if "flash-lite" in str(model or ""):
+        try:
+            return types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level="minimal"), **kw)
+        except Exception:                      # хуучин google-genai сан "minimal"-ыг мэдэхгүй — анхдагч нь ч minimal
+            pass
     return types.GenerateContentConfig(**kw)
 
 
@@ -144,9 +158,18 @@ def triage(item):
         return t
     except Exception as e:
         log.warning("Gemini triage алдаа: %s", e)
-        t = _heuristic(item)
-        t["reason"] = L(f"(Gemini алдаа, энгийн дүрмээр) {t['reason']}", f"(Gemini error, simple rules) {t['reason']}")
-        return t
+        return provisional(item)
+
+
+def provisional(item):
+    """Gemini хариулахгүй үеийн ТҮР ангилал. Түлхүүр үгээр "чухал биш" гэж шийдэж болохгүй ("notification" гэсэн
+    үгтэй албан бичиг алдагдана) — таны анхааралд үлдээж, Gemini сэргэмэгц дахин ангилна (engine._retriage)."""
+    t = _heuristic(item)
+    if t["category"] == "auto":
+        t.update(category="approve", action="none")
+    t["reason"] = L("Gemini түр ажиллахгүй байна. Сэргэмэгц дахин ангилна", "Gemini is not responding. I will sort this again when it is back")
+    t["provisional"] = True
+    return t
 
 
 def redraft(item, instruction):
@@ -459,7 +482,7 @@ def transcribe(audio_bytes, mime="audio/wav"):
               "чимээ, ТВ/радио) ЗӨВХӨН «-» гэж буцаа, юу ч бүү буулга. Тушаал бол ҮГЧЛЭН бичгээр буулга "
               "(англи эсвэл монгол хэлээр, ярьсан хэлээр нь — бүү орчуул). Зөвхөн буулгасан текстийг буцаа.")
     try:
-        resp = _gemini().models.generate_content(model=_fast(), contents=[prompt, part], config=_cfg(_fast(), temperature=0))
+        resp = _gen(_fast(), [prompt, part], temperature=0)
         t = (resp.text or "").strip().strip('"«»').strip()
         return "" if t in ("-", "—", "–") else t
     except Exception as e:

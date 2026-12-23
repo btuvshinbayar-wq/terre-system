@@ -116,6 +116,36 @@ def send_reply(item, body):
     return {"thread_id": m["thread_id"], "sent_id": sent.get("id")}
 
 
+def check_handled(items):
+    """Нээлттэй мэйлүүдийг өөр төхөөрөмж дээр аль хэдийн шийдсэн эсэх: {item_id: "replied" | "moved"}."""
+    from googleapiclient.errors import HttpError
+    out = {}
+    for it in items:
+        m = it["meta"]
+        try:
+            t = svc().users().threads().get(userId="me", id=m["thread_id"], format="minimal").execute()
+        except HttpError as e:
+            if getattr(e, "status_code", None) == 404 or getattr(e.resp, "status", None) in (404, "404"):
+                out[it["id"]] = "moved"                # бүрмөсөн устгасан
+                continue
+            raise
+        r = _handled_in(t.get("messages", []), m["msg_id"])
+        if r:
+            out[it["id"]] = r
+    return out
+
+
+def _handled_in(msgs, msg_id):
+    ids = [x["id"] for x in msgs]
+    if msg_id not in ids:
+        return "moved"
+    k = ids.index(msg_id)
+    if any("SENT" in x.get("labelIds", []) for x in msgs[k + 1:]):
+        return "replied"
+    lab = msgs[k].get("labelIds", [])
+    return "moved" if "TRASH" in lab or "SPAM" in lab or "INBOX" not in lab else None
+
+
 def thread_has_reply(track):
     """Бидний илгээснээс хойш тэр thread-д өөр хүнээс мессеж ирсэн эсэх."""
     t = svc().users().threads().get(userId="me", id=track["thread_id"], format="metadata",

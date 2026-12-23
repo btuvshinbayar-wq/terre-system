@@ -124,7 +124,32 @@ def trash(item):
 
 def untrash(item):
     mid = item["meta"].get("trashed_id") or item["meta"]["msg_id"]
-    _post(f"/me/messages/{mid}/move", {"destinationId": "inbox"})
+    back = _post(f"/me/messages/{mid}/move", {"destinationId": "inbox"})
+    if back.get("id"):                       # зөөх бүрт ID солигддог
+        return {"msg_id": back["id"], "trashed_id": None, "id_alias": f"outlook:{back['id']}"}
+
+
+def check_handled(items):
+    """Нээлттэй мэйлүүдийг өөр төхөөрөмж дээр аль хэдийн шийдсэн эсэх: {item_id: "replied" | "moved"}."""
+    out, inbox = {}, None
+    for it in items:
+        try:
+            m = _get(f"/me/messages/{it['meta']['msg_id']}", **{"$select": "conversationId,parentFolderId,receivedDateTime"})
+        except requests.HTTPError as e:
+            if e.response is not None and e.response.status_code == 404:
+                out[it["id"]] = "moved"      # зөөсөн/устгасан мэйлийн ID хүчингүй болдог
+                continue
+            raise
+        inbox = inbox or _get("/me/mailFolders/inbox", **{"$select": "id"}).get("id")
+        if m.get("parentFolderId") and inbox and m["parentFolderId"] != inbox:
+            out[it["id"]] = "moved"
+            continue
+        sent = _get("/me/mailFolders/sentitems/messages", **{
+            "$filter": f"conversationId eq '{m.get('conversationId')}' and sentDateTime gt {m['receivedDateTime'][:19]}Z",
+            "$select": "id", "$top": 1})
+        if sent.get("value"):
+            out[it["id"]] = "replied"
+    return out
 
 
 def unarchive(item):
