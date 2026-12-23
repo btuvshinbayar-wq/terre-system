@@ -21,7 +21,7 @@ import time
 import urllib.parse
 import uuid
 
-from . import reminders, winctl
+from . import pc_mn, reminders, winctl
 from .config import CFG, DEMO, EN, now
 from .reminders import duration, number, when
 
@@ -86,9 +86,15 @@ ALIAS = {
     "calendar": "google calendar", "my calendar": "google calendar", "календарь": "google calendar", "календар": "google calendar", "docs": "google docs",
     "sheets": "google sheets", "slides": "google slides", "forms": "google forms", "classroom": "google classroom", "classroom google": "google classroom",
     "translator": "google translate", "translate": "google translate", "google translator": "google translate", "орчуулагч": "google translate", "maps": "google maps",
-    "газрын зураг": "google maps", "фэйсбүүк": "facebook", "фейсбүүк": "facebook", "facebook messenger": "messenger", "мессенжер": "messenger", "мессэнжер": "messenger",
+    "газрын зураг": "google maps", "фейсбүк": "facebook", "фэйсбүк": "facebook", "фейсбук": "facebook", "фэйсбук": "facebook", "ютүүб": "youtube", "ю түүб": "youtube", "ю туб": "youtube", "жи мэйл": "gmail",
+    "миний мэйл": "gmail", "ексел": "excel", "эксэль": "excel", "поверпойнт": "powerpoint", "пауэр пойнт": "powerpoint", "павер пойнт": "powerpoint", "паур пойнт": "powerpoint",
+    "вайбэр": "viber", "тооцоолуур": "calculator", "тэмдэглэлийн дэвтэр": "notepad", "ноут пад": "notepad", "канва": "canva", "клод": "claude", "жемини": "gemini", "жэминай": "gemini",
+    "нетфликс": "netflix", "википедиа": "wikipedia", "википеди": "wikipedia", "гүүгл мап": "google maps", "гүүгл док": "google docs", "гүүгл шийт": "google sheets", "гүүгл классрум": "google classroom",
+    "классрум": "google classroom", "гүүгл мийт": "google meet", "мийт": "google meet", "гүүгл форм": "google forms", "скүүл менежэр": "school manager", "скул менежер": "school manager",
+    "вацап": "whatsapp", "спотифай": "spotify", "вай фай тохиргоо": "wifi settings", "дууны тохиргоо": "sound settings", "дэлгэцийн тохиргоо": "display settings",
+    "фэйсбүүк": "facebook", "фейсбүүк": "facebook", "facebook messenger": "messenger", "мессенжер": "messenger", "мессэнжер": "messenger",
     "инстаграм": "instagram", "chatgpt": "chat gpt", "чат жипити": "chat gpt", "download": "downloads", "my downloads": "downloads", "downloads folder": "downloads",
-    "татсан файлууд": "downloads", "татсан файл": "downloads", "my documents": "documents", "documents folder": "documents", "баримтууд": "documents",
+    "татсан файлууд": "downloads", "татсан файлын": "downloads", "татаж авсан файлууд": "downloads", "зургийн": "pictures", "баримтын": "documents", "татсан файл": "downloads", "my documents": "documents", "documents folder": "documents", "баримтууд": "documents",
     "pictures folder": "pictures", "зургууд": "pictures", "desktop folder": "desktop", "recycle": "recycle bin", "trash": "recycle bin", "хогийн сав": "recycle bin",
     "тохиргоо": "settings", "windows settings": "settings", "wi-fi settings": "wifi settings", "wi fi settings": "wifi settings", "вайфай тохиргоо": "wifi settings",
     "блютүүс тохиргоо": "bluetooth settings", "update settings": "windows update", "sound": "sound settings", "display": "display settings",
@@ -388,7 +394,7 @@ _RULES = [
     # --- Сануулга, таймер ---
     (rf"(?:set |start )?(?:a |the )?(?:timer|countdown)(?: for| of)? {_DUR}", lambda m: _remind("", _in(duration(m[1])), "timer")),
     (rf"(?:set |start )?(?:a |an )?{_DUR} timer", lambda m: _remind("", _in(duration(m[1])), "timer")),
-    (r"(?:set |start )?(?:an? |the )?alarm (?:for |at )?(.+)|wake me(?: up)? (?:at )?(.+)", lambda m: _remind("", when(m[1] or m[2]), "alarm")),
+    (r"(?:set |start )?(?:an? |the )?alarm (?:for |at )?(.+)|wake me(?: up)? (?:at )?(.+)", lambda m: _remind("", when(m[1] or m[2], morning=True), "alarm")),
     (rf"remind me in {_DUR} (?:to|about|that) (.+)", lambda m: _remind(m[2], _in(duration(m[1])))),
     (rf"in {_DUR},? remind me (?:to|about|that) (.+)", lambda m: _remind(m[2], _in(duration(m[1])))),
     (rf"remind me (?:to |about |that )(.+) in {_DUR}", lambda m: _remind(m[1], _in(duration(m[2])))),
@@ -481,6 +487,8 @@ LAST_FILES = []          # сүүлд олж өгсөн файлууд (“open 
 
 def _one(t):
     """Нэг алхам. Танихгүй бол None."""
+    if re.search(r"[а-яөүё]", t, re.I) and (r := pc_mn.one(t)):
+        return r
     for rx, key in _KEYS:
         if rx.fullmatch(t):
             return _s("keys", combo=key)
@@ -497,13 +505,15 @@ _SPLIT = re.compile(r"\s*[,;]?\s+(?:and then|then|and|after that|дараа нь
 def parse(text):
     """Энгийн тушаал → алхмууд. Бүгдийг нь баттай ойлгоогүй бол None (тэгвэл Gemini шийднэ)."""
     steps = _parse(text)
+    if not steps and (m := re.match(r"(?:хэй )?тэд\s+(.+)", text or "", re.I)):           # “Тэд хром нээ” (таслалгүй буулгасан)
+        steps = _parse(m[1])
     if steps and steps[0]["do"] == "type" and len(steps) == 1 and (m := re.match(r"(?:type in|type|write down here|write here|бич(?:ээрэй)?[:,])[:,]?\s+(.+)", clean(text, False), re.I)):
         steps[0]["text"] = m[1].strip("“”\"")                   # бичих текстийг яг хэвээр: төгсгөлийн цэг, “thank you” ч текст
     return steps
 
 
 def _parse(text):
-    t = clean(re.sub(r"\b(нээ|хаа|сонго|хуул|хадгал|дар|буулга)г?[аэоө]{1,2}д\s+(?!өг)", r"\1, ", text or "", flags=re.I))
+    t = clean(pc_mn.split_chain(text or ""))
     if not t or len(t) > 400:
         return None
     parts = [clean(p) for p in _SPLIT.split(t)]
@@ -539,7 +549,8 @@ _SCHOOL = re.compile(r"\b(january|february|march|april|may|june|july|august|sept
 def looks_like(text):
     """Компьютер удирдах тушаал шиг санагдаж байгаа эсэх (тэгвэл шууд plan_pc, үгүй бол эхлээд ерөнхий төлөвлөгч)."""
     t = clean(text)
-    return bool(_LOOKS.search(t)) and (not _SCHOOL.search(t) or bool(re.search(r"^remind|сануул|^type", t, re.I)))
+    mn = re.search(r"[а-яөүё]", t, re.I) and (pc_mn.canon(t).lower().rpartition(" ")[2] in pc_mn.CONTROL or re.search(r"гэж бич\S*(?: өг\S*)?$", t, re.I))
+    return bool(mn or _LOOKS.search(t)) and (not _SCHOOL.search(t) or bool(re.search(r"^remind|сануул|^type", t, re.I)))
 
 
 # ======================= Алхмыг шалгах =======================
@@ -638,6 +649,13 @@ def risky(steps):
         if s["do"] == "click" and RISKY.search(s["name"]):
             return L(f"“{s['name']}” товчийг дарах уу?", f"Click “{s['name']}”?")
     return ""
+
+
+def learnable(steps):
+    """Хоолойгоор нь сурч, дараа нь интернэтгүй шууд хийж болох тушаал: нэг алхамтай, чөлөөт текстгүй, “yes” шаарддаггүй."""
+    return bool(steps) and len(steps) == 1 and not risky(steps) and steps[0].get("combo") != "delete" and (
+        steps[0]["do"] in ("open", "close", "switch", "window", "volume", "mute", "brightness", "media", "keys", "scroll", "screenshot", "tell", "control", "dictate", "help")
+        or steps[0] == {"do": "power", "how": "lock"})
 
 
 def describe(steps, en=None):
@@ -845,10 +863,10 @@ def _do_keys(s, more):
     if combo == "newline":
         winctl.press("shift+enter" if is_chat(win) or win.exe in BROWSERS else "enter")
         return ""
-    if is_chat(win) and (combo.endswith("enter") or combo in ("space", "alt+s", "ctrl+d")):
+    if is_chat(win) and (combo.endswith("enter") or combo in ("space", "alt+s")):
         raise PcError(L("Мэйл, чатыг би илгээдэггүй. Та өөрөө Send дарна уу.", "I don't send mail or messages. Please press Send yourself."))
-    if win.exe == "explorer.exe" and combo in ("delete", "ctrl+d"):
-        raise PcError(L("Би файл устгадаггүй.", "I never delete files."))
+    if (win.exe == "explorer.exe" or is_chat(win)) and combo in ("delete", "ctrl+d"):
+        raise PcError(L("Би файл, мэйл устгадаггүй.", "I never delete files or mail."))
     winctl.press(combo, s.get("times", 1))
     return ""
 
@@ -954,6 +972,8 @@ def _do_remind(s, more):
         return L(f"За, {d[1]}ын таймер эхэллээ.", f"Okay, {d[0]}, starting now.")
     if s.get("kind") == "alarm":
         return L(f"За, {at}-д дуугарна.", f"Okay, the alarm is set for {at}.")
+    if not s.get("text"):
+        return L(f"За, {at}-д сануулна.", f"Okay, I'll remind you {'' if at[0].isalpha() else 'at '}{at}.")
     return L(f"За, {at}-д сануулна: {s['text']}", f"Okay, I'll remind you {'' if at[0].isalpha() else 'at '}{at}: {s['text'].rstrip('.')}.")
 
 

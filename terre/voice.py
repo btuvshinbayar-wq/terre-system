@@ -1,6 +1,7 @@
 """Ярих: Microsoft Edge-ийн үнэгүй TTS (API түлхүүргүй) -> mp3 -> тоглуулах. Англи эсвэл монгол хоолой (config: language)."""
 import asyncio
 import logging
+import re
 
 from .config import CFG, DATA
 
@@ -14,10 +15,34 @@ def enabled():
     return bool(CFG.get("voice", {}).get("enabled"))
 
 
+_MN = re.compile(r"[А-Яа-яЁёӨөҮү][А-Яа-яЁёӨөҮү0-9\s,.:“”\"'-]*[А-Яа-яЁёӨөҮү]|[А-Яа-яЁёӨөҮү]")
+
+
+def split_languages(text):
+    """“Sir, a reminder: яам руу залгах.” → [("en", "Sir, a reminder:"), ("mn", "яам руу залгах.")]. Англи хоолой кирилл үсэг уншдаггүй."""
+    out, at = [], 0
+    for m in _MN.finditer(text):
+        out += [("en", text[at:m.start()]), ("mn", m[0])]
+        at = m.end()
+    out.append(("en", text[at:]))
+    return [(k, s.strip()) for k, s in out if re.search(r"\w", s)]
+
+
 async def synth(text, path):
     import edge_tts
     from .config import EN
     v = CFG.get("voice", {}) or {}
+    parts = split_languages(text) if EN() else []
+    if any(k == "mn" for k, _ in parts):           # холимог өгүүлбэр: хэсэг бүрийг хэлнийх нь хоолойгоор (mp3-г залгахад болно)
+        names = {"en": v.get("name_en", "en-GB-RyanNeural"), "mn": v.get("name_mixed", "mn-MN-BataaNeural")}
+        data = b""
+        for k, s in parts:
+            async for c in edge_tts.Communicate(s, names[k]).stream():
+                if c["type"] == "audio":
+                    data += c["data"]
+        with open(path, "wb") as f:
+            f.write(data)
+        return
     # Англи горимд англи хоолой (Британи эр хоолой — JARVIS маягийн), монгол горимд монгол хоолой
     voice = v.get("name_en", "en-GB-RyanNeural") if EN() else v.get("name", "mn-MN-YesuiNeural")
     await edge_tts.Communicate(text, voice).save(str(path))

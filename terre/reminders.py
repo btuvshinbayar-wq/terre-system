@@ -67,6 +67,8 @@ def say(r):
         return L("Таймер дууслаа.", "Sir, your timer is done.") if not r["text"] else L(f"Таймер дууслаа: {r['text']}", f"Sir, your timer is done: {r['text']}")
     if r["kind"] == "alarm" and not r["text"]:
         return L(f"Цаг {clock(r['at'])} боллоо.", f"Sir, it's {clock(r['at'])}.")
+    if not r["text"]:
+        return L("Сануулга: цаг боллоо.", "Sir, you asked me to remind you now.")
     late = L(f" ({clock(r['at'])}-д сануулах ёстой байсан)", f" This was for {clock(r['at'])}.") if r.get("late") else ""
     return L(f"Сануулга: {r['text']}{late}", f"Sir, a reminder: {r['text'].rstrip('.')}.{late}")
 
@@ -120,7 +122,7 @@ def duration(s):
     return total if 0 < total <= 86400 * 366 else None
 
 
-def when(s):
+def when(s, morning=False):
     """“3 pm”, “at 3:30”, “three thirty”, “tomorrow at 9”, “noon”, “15:00 цагт”, “маргааш 9 цагт” → datetime (ирээдүйд) эсвэл None."""
     s = " ".join((s or "").lower().replace(".", "").split())
     s = re.sub(r"\bo'?clock\b", "", s)
@@ -132,9 +134,9 @@ def when(s):
         day = {"tomorrow": 1, "маргааш": 1, "нөгөөдөр": 2}.get(word, 0)
         evening = word in ("tonight", "this evening", "this afternoon")
     s = re.sub(r"^(at|by|around|on)\s+", "", s.strip()).strip()
-    if re.search(r"^(өглөө|үдээс хойш|орой)\s+", s):
-        evening = evening or not s.startswith("өглөө")
-        s = s.split(" ", 1)[1] if not s.startswith("үдээс") else s.split(" ", 2)[2]
+    if m := re.match(r"^(өглөөний|өглөө|үдээс хойш|өдөр|оройн|орой|шөнө)\s+", s):
+        morning, evening = m[1].startswith("өглөө"), evening or not m[1].startswith(("өглөө", "шөнө"))
+        s = s[m.end():]
     s = re.sub(r"\s*(цагт|цагаас|цаг)$", "", s).strip()
     pm = None
     m = re.search(r"\s*\b(am|a m|pm|p m|in the (morning|afternoon|evening))$", s)
@@ -151,7 +153,7 @@ def when(s):
         h, mi = number(m[2]), 15
         if h and m[1] == "to":
             h, mi = h - 1 or 12, 45
-    elif m := re.fullmatch(r"(.+?) цаг (.+?) минутад?", s):
+    elif m := re.fullmatch(r"(.+?) цаг(?:ийн)? (.+?) минут\S*", s):
         h, mi = number(m[1]), number(m[2])
     else:
         h, mi = number(s), 0
@@ -161,6 +163,8 @@ def when(s):
     if h is None or mi is None or not (0 <= h < 24 and 0 <= mi < 60):
         return None
     guess = pm is None and 1 <= h <= 12
+    if guess and morning and 4 <= h <= 11:                           # “өглөө 7 цагт”, “alarm for 7”: оройн 7 биш
+        guess, pm = False, False
     if pm is not None and 1 <= h <= 12:
         h = h % 12 + (12 if pm else 0)
     elif guess and (evening or 1 <= h <= 6):                         # “at 3” = 15:00 (шөнийн 3 биш)

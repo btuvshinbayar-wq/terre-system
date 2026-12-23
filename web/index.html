@@ -304,6 +304,11 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 .hdot.amb{background:var(--amber);box-shadow:0 0 6px var(--amber)} .hdot.error{background:var(--red);box-shadow:0 0 8px var(--red);animation:breathe 1s infinite}
 [data-tab].hidden{display:none!important}
 #mic.rec{background:var(--red);border-color:var(--red);color:#fff;animation:breathe .8s infinite}
+.vt{grid-column:span 12} .vt p{margin:0 0 14px;font-size:14px;line-height:1.6;max-width:90ch;color:var(--mut)}
+.vtl{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px} .vtl span{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:14px;font-size:13px;border:1px solid var(--line);color:var(--mut)}
+.vtl span.on{color:inherit;border-color:rgba(56,245,157,.45)} .vtl span.on::before{content:"✓";color:var(--cyan)} .vtl button{padding:0 4px;border:0;background:none;color:var(--mut);font-size:12px;cursor:pointer}
+.vts{display:flex;flex-direction:column;align-items:center;gap:10px;padding:26px 0 18px;text-align:center} .vts b{font-size:34px;font-weight:600;line-height:1.25} .vts i{font-style:normal;font-size:14px;color:var(--mut);min-height:21px}
+.vts.rec b{color:var(--cyan)} .vtp{width:min(420px,100%);height:4px;border-radius:2px;background:rgba(56,245,157,.14);overflow:hidden} .vtp u{display:block;height:100%;background:var(--cyan);transition:width .3s}
 .vc{grid-column:span 12} .vcg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 26px} .vcg h3{margin:0 0 8px;font-size:12.5px;font-weight:600;color:var(--mut)}
 .vcg button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:5px 8px;margin:0 -8px;font-size:14px;line-height:1.4;color:inherit;cursor:pointer}
 .vcg button:hover,.vcg button:focus-visible{background:rgba(56,245,157,.08)} .vcg button em{display:block;font-style:normal;font-size:12px;color:var(--mut)}
@@ -694,8 +699,10 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
   <section data-tab="work" class="card dr" style="--d:.2s"><h2>📝 Day report → School Manager</h2>
     <div id="drBox"></div></section>
   <section data-tab="work" class="card vc" style="--d:.24s"><h2>🖥 Control this computer by voice</h2><div class="vcg" id="vcg"></div>
-    <p class="vcn">Say “Hey Ted”, then the command. In English, simple commands work without the internet. You can also use Mongolian and your own words. Click a sentence to hear it.<br>
+    <p class="vcn">Say “Hey Ted”, then the command in Mongolian or English. You can use your own words. Click a sentence to hear it in English.<br>
+    After “Сонсоод бай”, you can give commands without “Hey Ted”. TED then acts on the commands it has learned in your voice. For anything else, start with “Тэд, …”.<br>
     TED never presses Send in mail or chat, never deletes files, and never types passwords. Before it shuts down the computer or clicks a button like Delete or Pay, it asks you first.</p></section>
+  <section data-tab="work" class="card vt" style="--d:.28s"><h2>🎓 Teach TED your voice <span class="n" id="vtN">0</span></h2><div id="vtBox"></div></section>
   <section data-tab="files" class="card se" style="--d:.05s"><h2>🔎 Search & ask your files</h2>
     <div class="cmd"><input id="sQ" placeholder="e.g. What did order A-145 say?  or  attendance report" autocomplete="off">
       <button id="sGo">Search</button><button class="pri" id="sAsk">✨ Ask</button></div>
@@ -1358,6 +1365,7 @@ function showTab(t){
     if(show && el.classList.contains("hidden")){ el.classList.remove("hidden"); el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
     else if(!show) el.classList.add("hidden");
   });
+  if(t === "work") loadTeach();
   if(location.hash !== "#" + t) history.replaceState(null, "", "#" + t);
   if(t === "system"){ loadSystem(); renderAvatarCard(); }
   if(t === "work") renderDayReport();
@@ -1385,15 +1393,53 @@ function taskCard(t){
 }
 const VC = [
   ["Programs and websites", [["Open Word and Chrome", "Word, Chrome нээ"], ["Switch to Telegram", "Telegram руу шилж"], ["Go to YouTube", "YouTube руу ор"], ["Close Excel", "Excel хаа"]]],
-  ["Windows", [["Put Word on the left and Chrome on the right", "Хоёр цонхыг зэрэгцүүлэх"], ["Maximize the window", "Цонхыг томруул"], ["Show the desktop", "Ажлын талбарыг харуул"], ["Switch windows", "Цонх соль"]]],
-  ["Writing", [["Start dictation", "Хэлснийг бич (монголоор ч болно)"], ["Type good morning everyone", "“…” гэж бич"], ["Write a short thank-you note to parents in Word", "Өөрөө найруулж бичнэ"], ["Select all and copy", "Бүгдийг сонгоод хуул"]]],
+  ["Windows", [["Put Word on the left and Chrome on the right", "Вордыг зүүн талд, хромыг баруун талд тавь"], ["Maximize the window", "Цонхыг томруул"], ["Show the desktop", "Ажлын талбарыг харуул"], ["Switch windows", "Цонх соль"]]],
+  ["Writing", [["Start dictation", "Миний хэлснийг бич"], ["Write a short thank-you note to parents in Word", "Эцэг эхэд талархлын богино захиа Word дээр бич"], ["Type “Good morning”", "“Сайн байна уу” гэж бич"], ["Select all and copy", "Бүгдийг сонгоод хуул"]]],
   ["Mouse and keys", [["Click Save", "Save товчийг дар"], ["Scroll down", "Доош гүйлгэ"], ["Go back", "Өмнөх хуудас"], ["Press enter", "Энтер дар"]]],
   ["Sound and screen", [["Volume forty", "Дууг 40 болго"], ["Mute", "Дууг хаа"], ["Next song", "Дараагийн дуу"], ["Make the screen brighter", "Дэлгэцийг гэрэлтүүл"]]],
-  ["Search and screenshots", [["Search YouTube for fractions", "YouTube-ээс бутархай хай"], ["Google the weather in Ulaanbaatar", "Google-ээс … хай"], ["Take a screenshot", "Дэлгэцийн зураг ав"]]],
+  ["Search and screenshots", [["Search YouTube for fractions", "YouTube-ээс бутархай хай"], ["Google the weather in Ulaanbaatar", "Гүүглээс Улаанбаатарын цаг агаар хай"], ["Take a screenshot", "Дэлгэцийн зураг ав"]]],
   ["Reminders", [["Remind me at three to call the ministry", "15 цагт яам руу залга гэж сануул"], ["Set a timer for ten minutes", "10 минутын таймер тавь"], ["What are my reminders?", "Ямар сануулга байна"]]],
-  ["Hands-free", [["Keep listening", "Тушаал бүрийн өмнө “Hey Ted” хэлэхгүй"], ["Stop listening", "Сонсохоо боль"], ["Lock the computer", "Компьютерийг түгж"], ["What can you do?", "Юу хийж чадах вэ"]]]
+  ["Hands-free", [["Keep listening", "Сонсоод бай"], ["Stop listening", "Сонсохоо боль"], ["Lock the computer", "Компьютерийг түгж"], ["What can you do?", "Юу хийж чадах вэ"]]]
 ];
-$("vcg").innerHTML = VC.map(([t, l]) => `<div><h3>${t}</h3>${l.map(([en, mn]) => `<button data-speak="${esc(en)}" title="Listen">${esc(en)}<em>${esc(mn)}</em></button>`).join("")}</div>`).join("");
+$("vcg").innerHTML = VC.map(([t, l]) => `<div><h3>${t}</h3>${l.map(([en, mn]) => `<button data-speak="${esc(en)}" title="Hear it in English">${esc(mn)}<em>${esc(en)}</em></button>`).join("")}</div>`).join("");
+/* ---- Teach TED your voice: say each command once; it stays on this computer ---- */
+let VT = null, vtRun = null;
+async function loadTeach(){ try{ VT = await api("/api/voice/teach"); renderTeach(); }catch(e){} }
+function renderTeach(){
+  if(!VT || vtRun) return;
+  const n = VT.commands.filter(c => c.n).length, left = VT.commands.length - n;
+  $("vtN").textContent = `${n} / ${VT.commands.length}`;
+  if(!VT.ok){ $("vtBox").innerHTML = `<div class="empty">Voice recognition is not installed on this computer (README 3.10).</div>`; return; }
+  $("vtBox").innerHTML = `<p>Read ${VT.commands.length} short Mongolian commands aloud, about two minutes. After that TED understands them at once, without the internet, and in hands-free mode.
+      TED also learns by itself when you use a command. It saves how the command sounded, not the recording.</p>
+    <button class="pri" id="vtGo">${n ? (left ? `Continue (${left} left)` : "Practise all again") : "Start"}</button>
+    <div class="vtl">${VT.commands.map(c => `<span class="${c.n ? "on" : ""}" title="${esc(c.en)}">${esc(c.text)}${c.n ? `<button data-vf="${esc(c.en)}" title="Forget this one" aria-label="Forget ${esc(c.text)}">✕</button>` : ""}</span>`).join("")}
+      ${VT.other.map(c => `<span class="on">${esc(c.en)}<button data-vf="${esc(c.en)}" title="Forget this one" aria-label="Forget ${esc(c.en)}">✕</button></span>`).join("")}</div>`;
+  $("vtGo").onclick = () => teachRun(left ? VT.commands.map((c, i) => c.n ? -1 : i).filter(i => i >= 0) : VT.commands.map((c, i) => i));
+}
+async function teachRun(list){
+  const run = vtRun = {stop: false, rec: null}; let k = 0, tries = 0, done = 0;
+  $("vtBox").innerHTML = `<div class="vts"><b></b><i></i><div class="vtp"><u style="width:0"></u></div><div style="display:flex;gap:8px;margin-top:8px"><button id="vtSkip">Skip</button><button id="vtStop">Finish</button></div></div>`;
+  const box = $("vtBox").firstChild, say = t => box.querySelector("i").textContent = t;
+  let skip = false; const cut = () => { if(run.rec) run.rec.stop(); };
+  $("vtSkip").onclick = () => { skip = true; cut(); }; $("vtStop").onclick = () => { run.stop = true; cut(); };
+  try{
+    while(k < list.length && !run.stop){
+      const c = VT.commands[list[k]]; box.querySelector("b").textContent = c.text; box.querySelector("u").style.width = k / list.length * 100 + "%";
+      box.classList.add("rec"); say(tries ? "Please say it once more" : "Say it now, the way you usually do"); skip = false;
+      const wav = await new Promise((ok, no) => startRec(ok, {echoCancellation: false, noiseSuppression: false, autoGainControl: true}, 800).then(r => run.rec = r, no));
+      run.rec = null; box.classList.remove("rec");
+      if(run.stop) break; if(skip){ k++; tries = 0; continue; }
+      say("…");
+      const r = await fetch(`/api/voice/teach/${list[k]}`, {method: "POST", headers: {"Content-Type": "audio/wav"}, body: wav});
+      if(r.ok){ done++; k++; tries = 0; say("✓ Got it"); await new Promise(z => setTimeout(z, 450)); }
+      else{ say((await r.json()).detail); await new Promise(z => setTimeout(z, 1400)); if(++tries > 2){ k++; tries = 0; } }
+    }
+  }catch(e){ toast("Could not open the microphone: " + e.message, "err"); }
+  vtRun = null; await loadTeach(); if(done) toast(`TED learned ${done} command${done > 1 ? "s" : ""} in your voice`, "ok");
+}
+$("vtBox").addEventListener("click", async e => { const b = e.target.closest("[data-vf]"); if(!b) return;
+  try{ VT = await api("/api/voice/forget", {en: b.dataset.vf}); renderTeach(); }catch(err){ toast(err.message, "err"); } });
 function renderReminders(){
   const r = (S.pc && S.pc.reminders) || [], html = r.map(x => `<div class="rem"><b>⏰ ${esc(x.when)}</b><span>${esc(x.text || (x.kind === "timer" ? "Timer" : "Alarm"))}</span><button data-rem="${x.id}" title="Cancel this reminder" aria-label="Cancel this reminder">✕</button></div>`).join("");
   if($("remBox").dataset.sig !== html){ $("remBox").dataset.sig = html; $("remBox").innerHTML = html; }
@@ -1747,8 +1793,8 @@ function renderHealthDot(){ const h = S.health || {}; $("upDot").style.display =
 
 /* ================= Voice (push-to-talk) ================= */
 const VOICE = {rec: null};
-async function startRec(onStop){
-  const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+async function startRec(onStop, audio, pause){
+  const stream = await navigator.mediaDevices.getUserMedia({audio: audio || {echoCancellation: true, noiseSuppression: true}});
   const ctx = new (window.AudioContext || window.webkitAudioContext)(); const src = ctx.createMediaStreamSource(stream);
   const proc = ctx.createScriptProcessor(4096, 1, 1); const chunks = []; let spoke = false, silentSince = 0; const t0 = performance.now();
   proc.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
@@ -1756,7 +1802,7 @@ async function startRec(onStop){
     document.querySelectorAll(".reactor").forEach(r => r.style.setProperty("--amp", Math.min(1, rms*6).toFixed(3)));
     const now = performance.now();
     if(rms > 0.02){ spoke = true; silentSince = 0; } else if(spoke && !silentSince) silentSince = now;
-    if((spoke && silentSince && now - silentSince > 1500) || now - t0 > 15000) stop(); };
+    if((spoke && silentSince && now - silentSince > (pause || 1500)) || now - t0 > 15000) stop(); };
   src.connect(proc); proc.connect(ctx.destination);
   let stopped = false;
   async function stop(){ if(stopped) return; stopped = true; proc.disconnect(); src.disconnect(); stream.getTracks().forEach(t => t.stop());
@@ -2508,7 +2554,7 @@ setInterval(async () => {
       wb.title = sp.wake === "paused" ? "“Hey Ted” is paused — click to resume" : "“Hey Ted” is on — click to pause";
       document.body.classList.toggle("wake-listen", ["listening", "control", "dictate"].includes(sp.wake));
       document.body.classList.toggle("wake-think", sp.wake === "thinking");
-      $("wakeTag").textContent = {listening: "🎙 Listening…", thinking: "✨ Thinking…", control: "🎙 Just say a command, or “stop listening”", dictate: "✎ Writing what you say. “Stop dictation” to finish"}[sp.wake] || "";
+      $("wakeTag").textContent = {listening: "🎙 Listening…", thinking: "✨ Thinking…", control: "🎙 Just say a command. “Сонсохоо боль” to finish", dictate: "✎ Writing what you say. “Болно” to finish"}[sp.wake] || "";
     }
     if(sp.rang && sp.rang.ts !== lastRang){ if(lastRang !== null){ addTurn("ted", sp.rang.text); load(); } lastRang = sp.rang.ts; } else if(lastRang === null) lastRang = 0;
     if(sp.voice_plan_ts && sp.voice_plan_ts !== lastVoicePlan){

@@ -29,9 +29,9 @@ import pytest  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    from terre import coach, engine, files, pc, reminders, store, talk  # noqa: F401
+    from terre import coach, engine, files, pc, reminders, store, stt, talk  # noqa: F401
     assert coach.enabled()
-    for t in ("items", "aliases", "activity", "tasks", "kv", "examples", "coach_said", "coach_cards", "coach_done", "reminders"):
+    for t in ("items", "aliases", "activity", "tasks", "kv", "examples", "coach_said", "coach_cards", "coach_done", "reminders", "voice_learned"):
         store._db.execute(f"DELETE FROM {t}")
     store._db.commit()
     engine._sync_checked.clear()

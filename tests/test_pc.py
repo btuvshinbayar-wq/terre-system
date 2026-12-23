@@ -70,6 +70,8 @@ def ted(desk, monkeypatch):
     monkeypatch.setattr(main, "_transcribe", transcribe)
     monkeypatch.setattr(main, "_open_dashboard", lambda: t.opened.append(1))
     monkeypatch.setattr(wake, "_beep", lambda *a: t.beeps.append(a))
+    t.learned = []
+    monkeypatch.setattr(stt, "learn", lambda wav, text: t.learned.append(text))
     main._unanswered["on"] = False
     t.say = lambda text, more=False, heard="": asyncio.run(main._wake_command(text, more, heard))
     return t
@@ -328,12 +330,12 @@ def test_every_example_on_the_dashboard_works(desk):
     html = (pathlib.Path(pc.__file__).parent.parent / "web" / "index.html").read_text(encoding="utf-8")
     rows = re.findall(r'\["([^"]+)", "([^"]+)"\]', html[html.index("const VC = ["):html.index('$("vcg").innerHTML')])
     assert len(rows) > 25
-    explained = {"Хоёр цонхыг зэрэгцүүлэх", "Өөрөө найруулж бичнэ", "Тушаал бүрийн өмнө “Hey Ted” хэлэхгүй", "Хэлснийг бич (монголоор ч болно)", "“…” гэж бич", "Google-ээс … хай"}
+    ai = "Эцэг эхэд талархлын богино захиа Word дээр бич"                       # найруулах тушаал — Gemini-ээр
     assert [en for en, _ in rows if not pc.parse(en)] == ["Write a short thank-you note to parents in Word"]      # энэ нь Gemini-ээр
     assert pc.looks_like("Write a short thank-you note to parents in Word")
-    assert [mn for _, mn in rows if mn not in explained and not pc.parse(mn)] == []
+    assert [mn for _, mn in rows if not pc.parse(mn)] == [ai]
     for en, mn in rows:
-        if mn not in explained and pc.parse(en)[0]["do"] not in ("remind", "search"):
+        if mn != ai and pc.parse(en)[0]["do"] not in ("remind", "search", "type"):
             assert pc.describe(pc.parse(en)) == pc.describe(pc.parse(mn)), en
 
 
@@ -341,3 +343,168 @@ def test_descriptions(desk):
     assert pc.describe(pc.parse("open Word and Excel")) == "Open Word and Excel"
     assert pc.describe(pc.parse("Word, Chrome нээ"), en=True) == "Open Word and Google Chrome"
     assert pc.parse("бүгдийг сонгоод хуул") == [{"do": "keys", "combo": "ctrl+a"}, {"do": "keys", "combo": "ctrl+c"}]
+
+
+# ---------- Монгол хэл ----------
+def cases(name):
+    import pathlib
+    return [x for x in (pathlib.Path(__file__).with_name(name)).read_text(encoding="utf-8").split("\n") if x.strip()]
+
+
+def sig(steps):
+    out = []
+    for x in steps or []:
+        x = {**x, **({"where": pc._where(x["where"])} if x["do"] == "search" else {})}
+        out.append(":".join([x["do"], *[str(v) for k, v in x.items() if k != "do"]]))
+    return "+".join(out)
+
+
+def test_everyday_mongolian(desk, monkeypatch):
+    """Бодит ярианы хэлбэрүүд (mn_commands.txt: хүлээх үйлдэл|хэлбэр|хэлбэр…)."""
+    monkeypatch.setattr(winctl, "apps", lambda refresh=False: [*APPS, ("Telegram Desktop", "t.lnk"), ("Calculator", "calc")])
+    bad = [(t, want, sig(pc.parse(t))) for line in cases("mn_commands.txt") for want, *ts in [line.split("|")] for t in ts if sig(pc.parse(t)) != want]
+    assert bad == []
+
+
+def test_mongolian_that_is_not_for_the_computer(desk):
+    assert [(t, pc.parse(t)) for t in cases("mn_other.txt") if pc.parse(t)] == []
+
+
+@pytest.mark.parametrize("text,what", [
+    ("10 минутын дараа намайг амраарай гэж сануулаарай", "амраарай"), ("орой 8 цагт ээж рүү залгахыг сануулаарай", "ээж рүү залгах"),
+    ("3 цаг 30 минутад хуралтай гэж сануул", "хуралтай"), ("надад 10 минутын дараа гал тогоог шалгахыг сануул", "гал тогоог шалгах"), ("арван таван минутын дараа сануулаарай", "")])
+def test_mongolian_reminders(desk, text, what):
+    st = pc.parse(text)
+    assert st[0]["do"] == "remind" and st[0]["text"] == what
+
+
+def test_morning_alarm(monkeypatch):
+    t = datetime.datetime(2026, 12, 23, 16, 40, tzinfo=now().tzinfo)
+    monkeypatch.setattr(reminders, "now", lambda: t)
+    f = lambda x, **k: reminders.when(x, **k).strftime("%d %H:%M")          # noqa: E731
+    assert (f("өглөө 7 цагт"), f("7", morning=True), f("7 pm", morning=True), f("орой 7 цагт"), f("3 цаг 30 минут"), f("9 цагийн 15 минут")) == (
+        "24 07:00", "24 07:00", "23 19:00", "23 19:00", "24 15:30", "23 21:15")
+
+
+# ---------- Хоолой сурах ----------
+@pytest.fixture
+def ear(desk, monkeypatch):
+    """Хуурамч Vosk: "бичлэг" нь {хэрхэн сонсогдсон, жагсаалтаар юу гэж таньсан}."""
+    monkeypatch.setattr(stt, "enabled", lambda: True)
+    monkeypatch.setattr(stt, "available", lambda: True)
+    monkeypatch.setattr(stt, "model", lambda: types.SimpleNamespace())
+    stt._phr["ts"] = 0
+    stt._hit["heard"] = ""
+
+    def decode(wav, grammar=None):
+        if grammar == stt.CALLED:
+            text = "ted [unk]" if wav.get("ted") else "[unk]"
+        elif grammar:
+            text = wav.get("best") or next((p for p in json.loads(grammar) if p == wav["heard"]), "[unk]")
+        else:
+            text = wav["heard"]
+        return [{"word": x, "start": i, "end": i + 1, "conf": 1.0} for i, x in enumerate(text.split())]
+    monkeypatch.setattr(stt, "_decode", decode)
+    yield
+    stt._phr["ts"] = 0
+
+
+def test_learns_a_mongolian_command(ear):
+    w = {"heard": "rome nay a"}
+    assert stt.command(w) == ("", False)
+    assert stt.learn(w, "Хромоо нээгээд өгөөч") == "learned" and stt.learn(w, "хром нээ") == "known"
+    assert pc.describe(pc.parse(stt.command(w)[0]), en=True) == "Open Google Chrome"
+    assert stt.learn(w, "ворд нээ") == "similar"                              # адил сонсогдсон өөр тушаалыг дарж бичихгүй
+    assert stt.learned() == [{"meaning": "Open Google Chrome", "command": "Хромоо нээгээд өгөөч", "n": 1}]
+    assert stt.forget_last() and stt.command(w) == ("", False) and stt.learned() == []
+
+
+def test_opposites_work_only_when_both_are_learned(ear):
+    """“Сонсохоо боль”-ийг л сурсан байхад “сонсоод бай” гэвэл түүнтэй андуурдаг байсан."""
+    down, up = {"heard": "das neue of you"}, {"heard": "dish of new year"}
+    assert stt.learn(down, "доош гүйлгэ") == "learned" and stt.command(down) == ("", False)
+    assert stt.learn(up, "дээш гүйлгэ") == "learned"
+    assert stt.command(down)[0] == "доош гүйлгэ" and stt.command(up)[0] == "дээш гүйлгэ"
+    en = {pc.describe(pc.parse(x), en=True) for x in __import__("terre.pc_mn", fromlist=["x"]).TEACH}
+    assert {m for m in stt.OPPOSITE if m not in en} == {"Play the previous song"}      # заах жагсаалтад хоёул нь байх ёстой
+
+
+def test_learns_only_simple_safe_commands(ear):
+    for t in ("компьютерээ унтраа", "бүх цонхыг хаа", "“Сайн уу” гэж бич", "ютубээс бутархай хай", "20 минутын дараа хуралтай гэж сануул", "Delete товчийг дар", "багш Батыг өвчтэй гэж тэмдэглэ",
+              "хром нээгээд ворд нээ"):
+        assert stt.learn({"heard": "some long sound"}, t) == "", t
+    assert stt.learn({"heard": "ah"}, "хром нээ") == ""                        # хэт богино
+    assert stt.learn({"heard": "computer to age"}, "компьютерээ түгж") == "learned"
+
+
+def test_mongolian_misheard_as_english_is_rejected(ear):
+    """Англи загвар “компьютерийг унтраа”-г “go to the top” гэж жагсаалтаас сонгосон ч чөлөөтэй сонсоход огт өөр бол тушаал биш."""
+    assert stt.command({"heard": "completely legal drama", "best": "go to the top"}) == ("", False)
+    assert stt.command({"heard": "go to the tap", "best": "go to the top"})[0] == "go to the top"
+    assert stt.command({"heard": "x", "ted": True}) == ("", True)
+
+
+def test_with_a_key_gemini_hears_everything_else(monkeypatch):
+    calls = []
+    monkeypatch.setattr(stt, "enabled", lambda: True)
+    monkeypatch.setattr(stt, "command", lambda a: ("open Word", False) if a == b"word" else ("", False))
+    monkeypatch.setattr(stt, "transcribe", lambda a, p=False: ("pope john doe", 1.0))
+    monkeypatch.setattr(brain, "transcribe", lambda a, m, mode="": (calls.append(a), {b"mn": "дууг чангал", b"talk": "", b"offline": None}[a])[1])
+    monkeypatch.setattr(main, "gemini_key", lambda: "x")
+    f = lambda a: asyncio.run(main._transcribe(a))                              # noqa: E731
+    assert f(b"word") == "open Word" and calls == []
+    assert f(b"mn") == "дууг чангал" and f(b"talk") == ""
+    assert f(b"offline") == "pope john doe"                                     # интернэтгүй үед л
+    monkeypatch.setattr(main, "gemini_key", lambda: "")
+    assert f(b"mn") == "pope john doe"
+
+
+def test_voice_command_teaches_and_wrong_unteaches(ted, monkeypatch):
+    ted.say("Хромоо нээгээд өгөөч")
+    assert ted.learned == ["Хромоо нээгээд өгөөч"]
+    ted.say("audio", False, "хром нээ")                                         # аль хэдийн таньсан бол дахин сурахгүй
+    ted.say("close Excel")                                                     # бүтээгүйг сурахгүй
+    assert len(ted.learned) == 1
+    gone = []
+    monkeypatch.setattr(stt, "forget_last", lambda: (gone.append(1), True)[1])
+    assert ted.say("буруу байна", True) and gone == [1] and "won't understand it that way" in ted.said[-1]
+
+
+def test_every_teaching_command_can_be_learned(desk):
+    from terre import pc_mn
+    bad = [t for t in pc_mn.TEACH if not pc.learnable(pc.parse(t))]
+    means = [pc.describe(pc.parse(t), en=True) for t in pc_mn.TEACH]
+    assert bad == [] and len(set(means)) == len(means)
+
+
+def test_free_mongolian_goes_straight_to_the_small_planner(ted):
+    ted.replies = [{"steps": [{"do": "open", "what": "Word"}, {"do": "type", "text": "Эрхэм эцэг эхчүүд ээ"}], "say": "", "better": "", "tip": ""}]
+    ted.say("вордын шинэ хуудсан дээр эцэг эхэд талархал илэрхийлсэн богино захиа гэж бичээд өг")
+    assert len(ted.prompts) == 1 and "You control a Windows computer" in ted.prompts[0]
+    assert not pc.looks_like("11-р сарыг хаагаад өг") and not pc.looks_like("энэ сарын тайланг гарга") and pc.looks_like("энэ дээр хоёр удаа дараад өг")
+
+
+def test_mixed_sentence_is_spoken_in_two_voices(monkeypatch, tmp_path):
+    import sys
+    from terre import voice
+    said = []
+
+    class Com:
+        def __init__(self, text, name): self.t, self.n = text, name
+
+        async def stream(self):
+            said.append((self.n[:5], self.t))
+            yield {"type": "audio", "data": self.t.encode()}
+            yield {"type": "WordBoundary"}
+
+        async def save(self, path): said.append(("save", self.n[:5], self.t))
+    monkeypatch.setitem(sys.modules, "edge_tts", types.SimpleNamespace(Communicate=Com))
+    asyncio.run(voice.synth("Sir, a reminder: яам руу 2 удаа залгах. This was for 3:00 PM.", tmp_path / "a.mp3"))
+    assert said == [("en-GB", "Sir, a reminder:"), ("mn-MN", "яам руу 2 удаа залгах"), ("en-GB", ". This was for 3:00 PM.")]
+    asyncio.run(voice.synth("Good morning, Sir.", tmp_path / "b.mp3"))
+    assert said[-1] == ("save", "en-GB", "Good morning, Sir.") and (tmp_path / "a.mp3").stat().st_size > 20
+
+
+def test_no_half_english_advice(ted):
+    assert "coach" not in talk.plan("10 минутын дараа амраарай гэж сануул")
+    assert talk.plan("10 минутын таймер тавь")["coach"]["better"] == "Set a timer."

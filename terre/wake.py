@@ -199,7 +199,7 @@ def _control(q, call):
     while not _stop.is_set() and not paused() and time.time() - last < CONTROL_IDLE:
         _set("control", "Удирдлагын горим")
         asked = _asked()                          # “Shut down the computer?” → “yes”: асуултын хариуг жагсаалтаар шүүхгүй
-        wav = _record_command(q, wait=6 if asked else 2, end=.6)
+        wav = _record_command(q, wait=6 if asked else 2, end=.7)
         if not wav:
             if asked:
                 call(None, True)

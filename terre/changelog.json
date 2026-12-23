@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-23",
+    "en": [
+      "Mongolian comes first. TED understands everyday Mongolian commands much better, for example “хромоо нээгээд өгөөч” or “дууг жаахан багасгаарай”.",
+      "Fixed: TED sometimes heard Mongolian speech as strange English sentences.",
+      "New: Work → Teach TED your voice. Read 31 short commands aloud once, and TED understands them at once, without the internet.",
+      "TED also learns your voice when you use a command. If it gets one wrong, say “буруу” and it forgets that sound.",
+      "Hands-free mode works in Mongolian: say “сонсоод бай”, and “сонсохоо боль” to finish."
+    ],
+    "mn": [
+      "Монгол хэл үндсэн боллоо. “Хромоо нээгээд өгөөч”, “дууг жаахан багасгаарай” мэт өдөр тутмын тушаалыг хамаагүй сайн ойлгоно.",
+      "Засвар: TED заримдаа монгол яриаг утгагүй англи өгүүлбэр болгож сонсдог байсныг зассан.",
+      "Шинэ: Work → Teach TED your voice. 31 богино тушаалыг нэг удаа уншиж өгвөл TED тэднийг интернэтгүй, шууд ойлгоно.",
+      "Тушаал хэрэглэх бүрт ч TED хоолойг тань сурна. Буруу ойлговол “буруу” гэж хэлэхэд тэр дууг мартана.",
+      "Чөлөөт гар монголоор ажиллана: “сонсоод бай” гэж асааж, “сонсохоо боль” гэж дуусгана."
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-23",
     "en": [

@@ -574,23 +574,27 @@ Command: {text}"""
 
 
 def transcribe(audio_bytes, mime="audio/wav", mode=""):
-    """Яриаг (англи/монгол) текст болгоно (Gemini аудио). Түлхүүргүй бол хоосон.
+    """Яриаг (монгол/англи) текст болгоно (Gemini аудио). "" = яриа, тушаал биш. None = холболтын алдаа (offline танилт руу шилжинэ).
     mode="practice": англи дасгал — тушаал биш ч гэсэн хэлснийг нь алдаатай нь хамт яг буулгана.
     mode="followup": TED-ийн хариуны дараах үргэлжлэл — "Пүрэв", "tomorrow" мэт ганц үг ч хариулт байж болно."""
     if not gemini_key() or not audio_bytes:
-        return ""
+        return None if audio_bytes else ""
     from google.genai import types
+    # Эзэн ихэнхдээ монголоор ярьдаг: тушаалд ордог үгсийг мэдүүлбэл хямд загвар ч зөв сонсоно; тоо, программын нэр нэг хэлбэртэй ирнэ
+    hint = ("\nЭзэн ихэвчлэн МОНГОЛООР, заримдаа англиар ярина. Түгээмэл үг: нээ, хаа, асаа, унтраа, цонх, таб, дууг чангал, багасга, доош гүйлгэ, дээш, хадгал, "
+            "хуул, буулга, буцаа, энтер дар, товч, бич, хай, сануул, таймер, түгж, сонсоод бай, сонсохоо боль, багш, өвчтэй, чөлөөтэй, ирц, төлөвлөгөө, тайлан, мэйл, хурал."
+            "\nПрограмм, сайтын нэрийг латинаар (Word, Excel, Chrome, YouTube, Gmail, Viber, School Manager), нөхцөлийг зураастай (“Word-ийг нээ”), тоог цифрээр бич.")
     part = types.Part.from_bytes(data=audio_bytes, mime_type=mime.split(";")[0])
     prompt = ("Энэ бичлэгт хүн TED («Тэд») гэдэг компьютерийн туслахдаа тушаал өгч эсвэл асуулт асууж байх ёстой. "
               "Хэрэв энэ нь туслахад хандсан тушаал/асуулт БИШ бол (утсаар эсвэл өөр хүнтэй ярьж буй яриа, хагас өгүүлбэр, "
               "чимээ, ТВ/радио) ЗӨВХӨН «-» гэж буцаа, юу ч бүү буулга. Тушаал бол ҮГЧЛЭН бичгээр буулга "
-              "(англи эсвэл монгол хэлээр, ярьсан хэлээр нь — бүү орчуул). Зөвхөн буулгасан текстийг буцаа.")
+              "(монгол эсвэл англи хэлээр, ярьсан хэлээр нь — бүү орчуул). Зөвхөн буулгасан текстийг буцаа." + hint)
     if mode == "followup":
         from . import talk
         last = next((h for h in reversed(talk.history()) if h.startswith("TED:")), "")
         prompt = (f"Хүн TED гэдэг компьютерийн туслахтайгаа ярилцаж байна. Туслахын сүүлд хэлсэн нь: «{last[5:300]}». Энэ бичлэг нь түүний "
                   "үргэлжлэл: хариулт (ганц үг, нэр, цаг ч байж болно), засвар эсвэл шинэ тушаал. ҮГЧЛЭН, ярьсан хэлээр нь буулга, бүү орчуул. "
-                  "Харин өөр хүнтэй ярьж буй яриа, утас, ТВ, чимээ бол ЗӨВХӨН «-» гэж буцаа. Зөвхөн буулгасан текстийг буцаа.")
+                  "Харин өөр хүнтэй ярьж буй яриа, утас, ТВ, чимээ бол ЗӨВХӨН «-» гэж буцаа. Зөвхөн буулгасан текстийг буцаа." + hint)
     if mode == "dictate":
         prompt = ("A person is dictating text for a document. Write down exactly what is said, in the language spoken (Mongolian in Cyrillic, or English). "
                   "Add normal punctuation and capital letters. Do not translate, answer, or add anything. If there is no speech, answer only “-”.")
@@ -600,11 +604,12 @@ def transcribe(audio_bytes, mime="audio/wav", mode=""):
     try:
         # Хэлснийг бичихэд үг бүр чухал тул илүү чадалтай загвар; тушаал танихад хямд нь хангалттай
         resp = _gen(_model() if mode == "dictate" else _fast(), [prompt, part], temperature=0)
-        t = (resp.text or "").strip().strip('"«»').strip()
-        return "" if t in ("-", "—", "–") else t
+        t = (resp.text or "").strip()
+        t = t if mode == "dictate" else t.strip('"«»').strip()
+        return "" if t.strip("«»\"“”. ") in ("", "-", "—", "–") else t
     except Exception as e:
         log.warning("Дуу таних алдаа: %s", e)
-        return ""
+        return None
 
 
 def classify_files_batch(entries, categories):

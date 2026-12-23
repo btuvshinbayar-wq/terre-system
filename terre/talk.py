@@ -80,13 +80,15 @@ def take_pending():
 def plan(text, via="text"):
     """Текст → юу хийхийг ойлгох (өмнөх яриатай нь), файл/ажлын хариуг угсрах, англи засвар. Самбар, дуу, Telegram бүгд үүнийг дуудна."""
     from . import agenda, brain, coach, engine, pc, search
-    text = re.sub(r"^(?:hey[\s,]+)?ted[\s,.!]+(?=\S)", "", text.strip(), flags=re.I)
+    text = re.sub(r"^(?:(?:hey[\s,]+)?ted[\s,.!]+|хэй,? тэд[\s,.!]+|тэд[,.!]\s*)(?=\S)", "", text.strip(), flags=re.I)
     said = [h.split(": ", 1)[1] for h in history() if h.startswith("Эзэн: ")]
     # 1) Компьютер удирдах энгийн тушаал: энд шууд, Gemini-гүй. 2) Тийм маягийн чөлөөт тушаал: жижиг plan_pc. 3) Бусад нь ерөнхий төлөвлөгч
     p = pc.plan_local(text, via)
     if p:
         if p.get("steps") and coach.language(text) == "mn":
-            p["better"] = pc.describe(p["steps"], en=True) + "."
+            better = pc.describe(p["steps"], en=True) + "."
+            if not re.search(r"[а-яөүё]", better, re.I):                 # “Remind me to амраарай” мэт хольсныг заахгүй
+                p["better"] = better
     elif pc.enabled() and brain.gemini_key() and pc.looks_like(text):
         p = pc.plan_ai(text, via, said, coach.enabled())
     if not p:

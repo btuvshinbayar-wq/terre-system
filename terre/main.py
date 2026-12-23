@@ -634,7 +634,8 @@ async def voice_command(request: Request):
 
 
 async def _transcribe(audio, mime="audio/wav", short=False):
-    """Англиар хэлсэн бол компьютер дээрээ (Vosk, API-гүй), бусад үед Gemini-ээр текст болгоно.
+    """Мэддэг, эсвэл таны хоолойгоор сурсан тушаалыг компьютер дээрээ шууд; бусад бүх яриаг (монгол, англи) Gemini-ээр текст болгоно.
+    Чөлөөт англи танилтыг зөвхөн түлхүүр, интернэтгүй үед хэрэглэнэ: монгол яриаг тэр утгагүй англи болгодог.
     short: TED-ийн асуултын хариу байж болох тул “yes”, “no” гэсэн ганц үгийг ч компьютер дээрээ таньна."""
     from . import stt, talk
     if short and "wav" in (mime or "") and stt.enabled():
@@ -642,18 +643,19 @@ async def _transcribe(audio, mime="audio/wav", short=False):
         if conf >= .8 and (talk.is_yes(text) or talk.is_no(text)):
             return text
     if "wav" in (mime or "") and stt.enabled():
-        text = (await asyncio.to_thread(stt.command, audio))[0]          # компьютер удирдах мэддэг тушаал
+        text = (await asyncio.to_thread(stt.command, audio))[0]
         if text:
             return text
+    if gemini_key():
+        text = await asyncio.to_thread(brain.transcribe, audio, mime, "followup" if short else "")
+        if text is not None:
+            return text
+    if "wav" in (mime or "") and stt.enabled():
         text, conf = await asyncio.to_thread(stt.transcribe, audio)
-        if text and gemini_key() and re.match(r"(?:(?:hey )?ted )?(?:please )?(?:type|write)\b", text):
-            text = await asyncio.to_thread(brain.transcribe, audio, mime, "followup") or text      # бичих текстэд үг бүр, цэг таслал чухал
         if text:
             log.info("Offline англи таних (%.2f): %s", conf, text)
-            return text
-    if not gemini_key():
-        return ""
-    return await asyncio.to_thread(brain.transcribe, audio, mime, "followup" if short else "")
+        return text
+    return ""
 
 
 def _followup():
@@ -682,10 +684,16 @@ async def _run_by_voice(cmd, params):
 _unanswered = {"on": False}
 
 
-async def _do_pc(text, plan):
+WRONG = re.compile(r"(?:энэ |тэр )?(?:буруу|биш)(?: ?(?:байна|шүү|ээ|шүү дээ))*|(?:that(?:'s| is|’s) )?(?:wrong|not right|not what i (?:said|meant))|үгүй,? буруу", re.I)
+
+
+async def _do_pc(text, plan, wav=None):
     """Дуугаар: компьютерийн тушаалыг хийнэ. Бүтсэн энгийн үйлдэлд ярихгүй, зөвхөн богино дохио. → wake.py-д өгөх горим."""
     from . import pc, wake
     r = await _run_pc(plan["steps"])
+    if wav and r["ok"]:                     # ойлгож, хийж чадсан энгийн тушаалыг таны хоолойгоор санана (дараа нь интернэтгүй, шууд)
+        from . import stt
+        asyncio.get_running_loop().run_in_executor(None, stt.learn, wav, text)
     if r["mode"] == "dictate":
         try:
             title = await asyncio.to_thread(pc.writable_title)
@@ -737,7 +745,7 @@ async def _wake_command(wav, followup=False, heard=""):
     """«Хэй Тэд» гэж дуудсаны дараах тушаал: текст болгох → ойлгох → (бүрэн бол) биелүүлэх → дуугаар хариулах.
     True буцаавал wake.py хэдэн секунд үргэлжлүүлэн сонсоно ("Hey Ted" гэж дахин хэлэхгүй). wav=None: үргэлжлэл ирсэнгүй.
     "control" | "dictate" | "stop" бол горим солино. heard: компьютер дээр аль хэдийн таньсан тушаал (дахин танихгүй)."""
-    from . import i18n, pc, talk, wake
+    from . import i18n, pc, stt, talk, wake
     if wav is None:
         if _unanswered["on"]:              # TED асуулт асуугаад хариу аваагүй — маягтыг самбар дээр нээж өгнө
             _unanswered["on"] = False
@@ -751,6 +759,11 @@ async def _wake_command(wav, followup=False, heard=""):
         return False       # тушаал биш (өөр хүнтэй ярьж буй яриа г.м.) — юу ч бичихгүй, хэлэхгүй
     wake.STATE["heard"] = ""
     _unanswered["on"] = False
+    if (WRONG.fullmatch(text.strip(" .!,")) or talk.is_no(text)) and not talk.has_pending() and stt.forget_last():
+        say = _L("Уучлаарай. Тэгж ойлгохоо болилоо.", "Sorry. I won't understand it that way again.")       # хоолойноос буруу сурсан дээж
+        _show_voice(text, {"type": "answer", "say": say})
+        await _say(say)
+        return True
     pending = talk.take_pending()
     commands = {c["name"]: c for c in engine.commands()}
     if pending and talk.is_no(text):
@@ -777,7 +790,7 @@ async def _wake_command(wav, followup=False, heard=""):
     auto = (CFG.get("voice") or {}).get("wake", {}).get("auto_run", True)
     if plan.get("type") == "pc":
         if not plan["confirm"] and auto:
-            return await _do_pc(text, plan)
+            return await _do_pc(text, plan, None if heard else wav)
         _show_voice(text, {"type": "pc", "id": pc.hold(plan["steps"]), "say": say, "confirm": True})
         talk.ask({"pc": plan["steps"]})
         await _say(say if say.endswith("?") else _L(f"{say} Хийх үү?", f"{say} Shall I do it?"))
@@ -876,6 +889,40 @@ def coach_forget(cid: int):
     from . import coach
     coach.forget(cid)
     return {"ok": True}
+
+
+# ======================= Хоолой заах =======================
+def _teach_state():
+    from . import pc, pc_mn, stt
+    known = {x["meaning"]: x["n"] for x in stt.learned()}
+    rows = [{"text": t[0].upper() + t[1:], "en": pc.describe(pc.parse(t), en=True), "n": known.pop(pc.describe(pc.parse(t), en=True), 0)} for t in pc_mn.TEACH]
+    return {"ok": stt.enabled() and stt.available(), "commands": rows, "other": [{"en": m, "n": n} for m, n in known.items()]}
+
+
+@app.get("/api/voice/teach")
+def teach_get():
+    return _teach_state()
+
+
+@app.post("/api/voice/teach/{i}")
+async def teach(i: int, request: Request):
+    """Жагсаалтын i дэх тушаалыг хэлсэн бичлэг → яаж сонсогдохыг нь сурна. Бичлэгийг хадгалахгүй, илгээхгүй."""
+    from . import pc_mn, stt
+    if not 0 <= i < len(pc_mn.TEACH):
+        raise HTTPException(404)
+    r = await asyncio.to_thread(stt.learn, await request.body(), pc_mn.TEACH[i])
+    if not r:
+        raise HTTPException(400, "I couldn't hear that clearly. Please say it again.")
+    if r == "similar":
+        raise HTTPException(409, "That sounds the same as another command to me. Please say it a little slower.")
+    return {"result": r}
+
+
+@app.post("/api/voice/forget")
+def teach_forget(b: dict):
+    from . import stt
+    stt.forget(meaning=str(b.get("en") or "")) if b.get("en") else None
+    return _teach_state()
 
 
 @app.post("/api/coach/listen")
