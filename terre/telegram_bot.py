@@ -157,11 +157,11 @@ def _handle_text(text):
         q = t.split(" ", 1)[1] if " " in t else ""
         return _send_search(q)
     # Чөлөөт тушаал
-    st = engine.STATE.get("sm_state") or {}
-    ctx = {"teachers": st.get("teachers", []), "plans": st.get("plans", [])[:80], "today": time.strftime("%Y-%m-%d"),
-           "tasks": [x["title"] + (f" ({x['due']})" if x.get("due") else "") for x in tasks.open_tasks()][:20],
-           "calendar": engine.STATE.get("calendar", [])}
-    plan = brain.plan_command(t, engine.commands(), engine.STATE.get("metrics", []), ctx)
+    plan = brain.plan_command(t, engine.commands(), engine.STATE.get("metrics", []), engine.command_context())
+    if plan.get("type") == "agenda":
+        from . import agenda
+        r = agenda.answer(plan.get("when") == "week")
+        return send(r["say"] + "".join(f"\n\n{s['title']}:\n" + "\n".join(f"• {i['text']}" for i in s["items"][:8]) for s in r["sections"]))
     if plan.get("type") == "macro":
         k = _ref("proposal", {"name": plan["macro"], "params": plan.get("params", {})})
         shown = "\n".join(f"  {a}: {b}" for a, b in (plan.get("params") or {}).items() if b) or "  (параметргүй)"

@@ -53,6 +53,13 @@
 Таалагдахгүй бол **↶ Go back to …** өмнөх хувилбар руу буцаана. Тохиргоо, өгөгдөл (`%APPDATA%\Terre System`) хэвээр үлдэнэ.
 Асуудал гарвал: `%APPDATA%\Terre System\data\update\start.log`.
 
+### Quick settings
+**Систем** таб → **Quick settings** дээр `config.yaml` засахгүйгээр асааж, унтраана:
+- **Mark unimportant mail as read** — чухал биш мэйлийг TED өөрөө уншсан болгоно (`auto_actions`). Устгахгүй, архивлахгүй, буцааж болно.
+- **Show Viber, Messenger and Discord messages** — чатын мэдэгдлийг нүүр хуудсанд харуулна (3.14).
+
+Өмнөх `config.yaml` нь `config.backup.yaml` нэрээр хадгалагдана.
+
 ---
 
 ## 2. Gemini (тархи)

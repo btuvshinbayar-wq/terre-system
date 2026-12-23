@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.2.1",
+    "date": "2026-12-23",
+    "en": [
+      "Ask “What do I have today?” and TED now looks at mail, tasks, School Manager and your calendar together.",
+      "Security messages (new sign-in, passkey, password change) are always urgent. TED no longer hides them.",
+      "Open issues get more space on the Home screen, and all the numbers match.",
+      "New Quick settings: mark unimportant mail as read, and show Viber, Messenger and Discord messages."
+    ],
+    "mn": [
+      "“Өнөөдөр ямар ажил байна?” гэж асуухад мэйл, даалгавар, School Manager, календарийг хамт хардаг болсон.",
+      "Аюулгүй байдлын мэйл (шинэ нэвтрэлт, passkey, нууц үг солигдсон) үргэлж яаралтай. TED нуухаа больсон.",
+      "Нүүр хуудсанд шийдээгүй асуудалд илүү зай өгсөн, бүх тоо таардаг болсон.",
+      "Шинэ Quick settings: чухал биш мэйлийг уншсан болгох, Viber, Messenger, Discord мессеж харуулах."
+    ]
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-23",
     "en": [
@@ -34,7 +50,11 @@
   {
     "version": "1.0.0",
     "date": "2026-11-16",
-    "en": ["First version."],
-    "mn": ["Анхны хувилбар."]
+    "en": [
+      "First version."
+    ],
+    "mn": [
+      "Анхны хувилбар."
+    ]
   }
 ]

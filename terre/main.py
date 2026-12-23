@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from pydantic import BaseModel
 
 from . import brain, engine, files, health, journal, learn, organizer, store, tasks, updater, voice
-from .config import CFG, DATA, DEMO, EN, HOME, ROOT, address, gemini_key, greeting, lang, save_config_value, source_enabled
+from .config import CFG, DATA, DEMO, EN, HOME, ROOT, address, gemini_key, greeting, lang, save_config_value, set_config_value, source_enabled
 
 log = logging.getLogger("terre")
 
@@ -81,6 +81,8 @@ async def _startup_sequence():
         await engine.run_cycle()
     except Exception:
         log.exception("Эхний шалгалт амжилтгүй")
+    if not DEMO:
+        await engine.rescan_security()
     if engine.sm_enabled() and CFG.get("school_manager", {}).get("open_at_startup") and not DEMO:
         try:
             await engine.start_school_manager()
@@ -372,6 +374,7 @@ def state():
         "health": health.report(),
         "has_gemini": bool(gemini_key()),
         "app_notif": source_enabled("app_notifications"),
+        "switches": _switches(),
         "avatar": _avatar_meta(),
         "voice_ok": bool(gemini_key()) or _offline_voice(),
         "update": {"version": updater.version(), "available": updater.LAST.get("available")},
@@ -539,24 +542,15 @@ class MacroBody(BaseModel):
     params: dict = {}
 
 
-def _cmd_context():
-    st = engine.STATE.get("sm_state") or {}
-    import datetime
-    s = st.get("summary") or {}
-    return {"teachers": st.get("teachers", []), "plans": st.get("plans", [])[:80], "today": datetime.date.today().isoformat(),
-            "evaluations": st.get("evaluations", [])[:120], "observations": st.get("observations", [])[:80],
-            "curriculum_teachers": st.get("curriculum_teachers", []),
-            "sm_summary": {k: s.get(k) for k in ("teachers", "notes", "plans", "curriculum", "observations")} if s else {},
-            "tasks": [t["title"] + (f" ({t['due']})" if t.get("due") else "") for t in tasks.open_tasks()][:20],
-            "calendar": engine.STATE.get("calendar", [])}
-
-
 async def _plan(text):
-    plan = await asyncio.to_thread(brain.plan_command, text, engine.commands(), engine.STATE["metrics"], _cmd_context())
+    plan = await asyncio.to_thread(brain.plan_command, text, engine.commands(), engine.STATE["metrics"], engine.command_context())
     if plan.get("type") == "files":
         from . import search
         r = await asyncio.to_thread(search.ask, plan.get("query") or text)
         plan = {"type": "files", "query": plan.get("query") or text, "say": r["answer"], "sources": r["sources"]}
+    elif plan.get("type") == "agenda":
+        from . import agenda
+        plan = await asyncio.to_thread(agenda.answer, plan.get("when") == "week")
     return plan
 
 
@@ -929,6 +923,31 @@ def learn_reset(b: StyleBody):
 def settings_demo(b: dict):
     save_config_value(["demo_mode"], bool(b.get("on")))
     return {"ok": True, "restart": True}
+
+
+# ---- Самбарын унтраалга: config.yaml-ыг гараар засах шаардлагагүй ----
+SWITCHES = {"auto_read": ["auto_actions"], "chats": ["sources", "app_notifications", "enabled"]}
+
+
+def _switches():
+    return {"auto_read": bool(CFG.get("auto_actions")), "chats": source_enabled("app_notifications")}
+
+
+@app.post("/api/settings/switch")
+async def settings_switch(b: dict):
+    name, on = b.get("name"), bool(b.get("on"))
+    if name not in SWITCHES:
+        raise HTTPException(404)
+    _wrap(set_config_value, SWITCHES[name], on)
+    journal.add("system", {"auto_read": "Чухал биш мэйлийг өөрөө уншсан болгох", "chats": "Viber, Messenger, Discord мэдэгдэл"}[name]
+                + (": асаав" if on else ": унтраав"), who="Та")
+    if name == "chats" and on and not DEMO:
+        from .connectors import notifications
+        notifications.start()
+        asyncio.create_task(engine.run_cycle())
+    if name == "auto_read" and on and not DEMO:
+        asyncio.create_task(engine.read_sorted())
+    return _switches()
 
 
 @app.post("/api/system/{action}")

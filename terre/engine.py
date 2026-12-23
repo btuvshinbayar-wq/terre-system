@@ -115,6 +115,18 @@ def commands():
     return out
 
 
+def command_context():
+    """Тушаал ойлгоход Gemini-д өгөх өгөгдөл (самбар, дуу, Telegram бүгд ижлийг ашиглана)."""
+    from . import agenda
+    st = STATE.get("sm_state") or {}
+    s = st.get("summary") or {}
+    return {"teachers": st.get("teachers", []), "plans": st.get("plans", [])[:80], "today": now().date().isoformat(),
+            "evaluations": st.get("evaluations", [])[:120], "observations": st.get("observations", [])[:80],
+            "curriculum_teachers": st.get("curriculum_teachers", []),
+            "sm_summary": {k: s.get(k) for k in ("teachers", "notes", "plans", "curriculum", "observations")} if s else {},
+            "work": agenda.for_prompt()}
+
+
 async def _check_mail():
     await run_cycle()
     u, p = store.by_status(["urgent"], 50), store.by_status(["pending"], 50)
@@ -165,6 +177,37 @@ async def _after_triage(it, t, status, errors):
             tk = tasks.get(tid)
             journal.add("task", f"Даалгавар үүсгэв: {tk['title']}" + (f" (хугацаа {tk['due']})" if tk.get("due") else ""),
                         tk.get("source_label", ""), undo={"type": "task", "id": tid, "delete": True})
+
+
+async def rescan_security():
+    """1.2.1-ээс өмнө “чухал биш” гэж ангилагдсан дансны аюулгүй байдлын мэйлийг нэг удаа яаралтай руу гаргана."""
+    if learn.kv_get("security_rescan_v1"):
+        return 0
+    since, n = (now() - datetime.timedelta(days=7)).isoformat(), 0
+    for it in store.by_status(["auto", "auto_done"], 500):
+        if (it.get("received") or "") >= since and brain.is_security(it):
+            t = brain._security(it, {"category": "auto"})
+            store.update(it["id"], status="urgent", category="urgent", action="none", reason=t["reason"])
+            n += 1
+    learn.kv_set("security_rescan_v1", "1")
+    if n:
+        journal.add("mail", f"Дансны аюулгүй байдлын {n} мэйлийг яаралтай хэсэгт гаргав", "Та өөрөө хийсэн эсэхээ шалгаарай")
+    return n
+
+
+async def read_sorted():
+    """“Чухал биш мэйлийг өөрөө уншсан болгох”-ыг асаахад аль хэдийн ангилсныг нь ч мөн уншсан болгоно."""
+    async with _cycle_lock:
+        for it in store.by_status(["auto"], 200):
+            if it.get("action") != "mark_read":
+                continue
+            errs = []
+            status = await _auto_act(it, {"category": "auto", "action": "mark_read"}, errs)
+            if status == "auto_done":
+                store.update(it["id"], status=status)
+                await _after_triage(it, it, status, errs)
+            elif errs:
+                log.info("%s", errs[0])
 
 
 MAX_RETRIAGE = 5

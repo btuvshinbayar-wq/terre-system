@@ -76,6 +76,55 @@ def save_config_value(path_keys, value):
     d[key] = value
 
 
+def set_config_value(path, value):
+    """config.yaml-ийн ЯГ тэр түвшний утгыг (жишээ нь sources → app_notifications → enabled) солино эсвэл нэмнэ.
+    Тайлбар, бусад тохиргоо хэвээр. Засвар бусад утгыг өөрчилсөн бол бичихгүй, алдаа шиднэ."""
+    import copy
+    import re
+    text = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else ""
+    want = copy.deepcopy(yaml.safe_load(text) or {})
+    d = want
+    for k in path[:-1]:
+        if not isinstance(d.get(k), dict):
+            d[k] = {}
+        d = d[k]
+    d[path[-1]] = value
+    lines = text.splitlines()
+    shown = yaml.safe_dump(value, allow_unicode=True, default_flow_style=True).strip().removesuffix("...").strip()
+
+    def indent(s):
+        return len(s) - len(s.lstrip(" "))
+    lo, hi, level = 0, len(lines), 0
+    for depth, k in enumerate(path):
+        at = next((i for i in range(lo, hi) if re.match(rf"^ {{{level}}}{re.escape(k)}\s*:", lines[i])), None)
+        if at is None:                                       # байхгүй бол эцгийнхээ эхэнд нэмнэ
+            new = [" " * (level + 2 * j) + f"{x}:" for j, x in enumerate(path[depth:])]
+            new[-1] += " " + shown
+            pos = lo if depth else len(lines)
+            lines[pos:pos] = new
+            break
+        if depth == len(path) - 1:
+            m = re.match(r"^(\s*[^:#]+:)\s*(?:\"[^\"]*\"|'[^']*'|[^#]*?)(\s*#.*)?$", lines[at])
+            lines[at] = f"{m[1]} {shown}{('  ' + m[2].strip()) if m[2] else ''}"
+            break
+        end = at + 1
+        while end < hi and (not lines[end].strip() or lines[end].lstrip().startswith("#") or indent(lines[end]) > level):
+            end += 1
+        kids = [indent(x) for x in lines[at + 1:end] if x.strip() and not x.lstrip().startswith("#")]
+        lo, hi, level = at + 1, end, kids[0] if kids else level + 2
+    out = "\n".join(lines) + "\n"
+    if yaml.safe_load(out) != want:
+        raise RuntimeError("config.yaml could not be changed safely. Please edit it by hand.")
+    CONFIG_FILE.with_name("config.backup.yaml").write_text(text, encoding="utf-8")
+    CONFIG_FILE.write_text(out, encoding="utf-8")
+    d = CFG
+    for k in path[:-1]:
+        if not isinstance(d.get(k), dict):
+            d[k] = {}
+        d = d[k]
+    d[path[-1]] = value
+
+
 def now():
     return datetime.datetime.now(TZ)
 

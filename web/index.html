@@ -250,6 +250,7 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 .cbar .tr{height:9px;border-radius:5px;background:#1d3d2e;overflow:hidden}
 .cbar .tr i{display:block;height:100%;width:0;background:var(--cyan);border-radius:5px;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
 .cbar .n{text-align:right;color:var(--mut);background:none;padding:0}
+:root{color-scheme:dark} *{scrollbar-width:thin;scrollbar-color:rgba(56,245,157,.28) transparent}
 .warn{font-size:12.5px;color:var(--amber);margin:8px 0}
 .pitems{max-height:320px;overflow:auto;margin:10px 0;border-top:1px solid var(--line)}
 .pit .nn{background:#060c09;border:1px solid var(--line);color:var(--green);border-radius:6px;padding:2px 6px;font-size:12px;width:100%}
@@ -269,6 +270,10 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 .tb{background:var(--red);color:#fff;border-radius:8px;font-size:10.5px;padding:0 6px;margin-left:3px}
 .tb:empty{display:none}
 .up{grid-column:span 12}
+.sw{display:grid;grid-template-columns:42px 1fr;gap:14px;align-items:start;padding:9px 0;cursor:pointer} .sw+.sw{border-top:1px solid var(--line)}
+.sw input{position:absolute;opacity:0;pointer-events:none} .sw i{width:42px;height:24px;border-radius:12px;background:rgba(120,160,140,.25);position:relative;transition:background .2s;margin-top:2px}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#dff5ea;transition:transform .2s} .sw input:checked+i{background:var(--cyan2)} .sw input:checked+i::after{transform:translateX(18px)}
+.sw input:focus-visible+i{outline:2px solid var(--cyan);outline-offset:2px} .sw span{font-size:13px;color:var(--mut);line-height:1.5} .sw b{display:block;color:var(--txt);font-size:14px;font-weight:500}
 .uprow{display:flex;align-items:center;gap:18px;flex-wrap:wrap} .uprow .uv{font-size:26px;font-weight:600;letter-spacing:.5px;color:var(--txt)}
 .uprow .ud{flex:1;min-width:220px;color:var(--mut);font-size:13.5px;line-height:1.5} .uprow .ud b{color:var(--cyan);font-weight:600}
 .uprow .acts{margin:0} .upnew{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);animation:slideIn .4s both}
@@ -280,7 +285,7 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 #updLay h2{margin:0 0 10px;font-size:25px;font-weight:500} #updLay p{margin:0 auto;max-width:560px;color:var(--mut);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
 #updLay .ask{color:var(--amber)} #updLay button{margin-top:22px}
 .hdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px;background:var(--green);box-shadow:0 0 6px var(--green)}
-.hdot.warn{background:var(--amber);box-shadow:0 0 6px var(--amber)} .hdot.error{background:var(--red);box-shadow:0 0 8px var(--red);animation:breathe 1s infinite}
+.hdot.amb{background:var(--amber);box-shadow:0 0 6px var(--amber)} .hdot.error{background:var(--red);box-shadow:0 0 8px var(--red);animation:breathe 1s infinite}
 [data-tab].hidden{display:none!important}
 #mic.rec{background:var(--red);border-color:var(--red);color:#fff;animation:breathe .8s infinite}
 .tk,.dr{grid-column:span 6} .se{grid-column:span 12} .hl{grid-column:span 6} .jr{grid-column:span 6} .lr{grid-column:span 12} .av{grid-column:span 12}
@@ -346,12 +351,12 @@ body.t-home #bg{opacity:.25}
   animation:slideInR .7s .2s both}
 @keyframes slideInR{from{opacity:0;transform:translateX(24px)}}
 .bd{display:flex;flex-direction:column;min-height:0}
-.bd.open{flex:0 1 auto;max-height:62%} .bd.done{flex:0 1 auto}
+.bd.open{flex:0 0 auto;max-height:66%} .bd.done{flex:1 1 0}
 .bd h4{margin:0 0 6px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#c8ffe5;font-weight:600;display:flex;align-items:center;gap:8px}
 .bd h4 .n{background:none;padding:0;font-size:11px;color:var(--cyan);letter-spacing:1px}
 .bd.open h4 .n.hot{color:#ff9aa4}
 .bd.done h4 .n{color:var(--green)}
-.bdl{overflow:auto;min-height:0;padding-right:4px;-webkit-mask-image:linear-gradient(#000 88%,transparent);mask-image:linear-gradient(#000 88%,transparent)}
+.bdl{overflow:auto;min-height:0;padding:0 4px 22px 0;-webkit-mask-image:linear-gradient(#000 calc(100% - 22px),transparent);mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
 .bdr{display:grid;grid-template-columns:8px 1fr;gap:8px;align-items:start;padding:4px 0;cursor:pointer;animation:slideInR .45s both}
 .bdr:hover .bt{color:var(--cyan)}
 .bdr i{width:6px;height:6px;border-radius:50%;margin-top:6px;background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
@@ -362,6 +367,7 @@ body.t-home #bg{opacity:.25}
 .bdr.ok .bt{color:#93c0ab}
 .bdr .bm{font-size:10.5px;color:#73a88f;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bdr .bm b{color:var(--cyan);font-weight:500;letter-spacing:.4px}
+.bdsub{font-size:9.5px;letter-spacing:2.5px;text-transform:uppercase;color:#73a88f;margin:10px 0 2px}
 .bdempty{font-size:12px;color:var(--mut);padding:2px 0 8px}
 #hud.compact .hright{position:static;width:auto;margin:24px 20px 0;bottom:auto}
 #hud.compact .hleft,#hud.compact .hright,#hud.compact #hNodes,#hud.compact .hpill{position:relative;z-index:2}
@@ -370,9 +376,9 @@ body.t-home #bg{opacity:.25}
 .hclk s{font-size:20px;text-decoration:none;color:var(--cyan);margin-left:3px}
 .hdate{font-size:11.5px;letter-spacing:3px;color:var(--cyan);text-transform:uppercase;margin-top:8px}
 .hgreet{margin-top:16px;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:#c8ffe5;font-weight:600}
-.hbrief{margin-top:8px;font-size:13.5px;line-height:1.7;color:#c4ead8;max-height:36vh;overflow:auto;padding-right:8px;
-  -webkit-mask-image:linear-gradient(#000 85%,transparent);mask-image:linear-gradient(#000 85%,transparent)}
-.hattn{margin-top:12px;display:flex;flex-wrap:wrap;gap:6px}
+.hbrief{margin-top:8px;font-size:13.5px;line-height:1.7;color:#c4ead8;max-height:max(36vh,calc(100vh - 560px));overflow:auto;padding:0 8px 24px 0;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 24px),transparent);mask-image:linear-gradient(#000 calc(100% - 24px),transparent)}
+.hattn{margin-top:0;display:flex;flex-wrap:wrap;gap:6px}
 .achip{border-radius:14px;padding:4px 11px;font-size:12px;background:rgba(14,30,23,.65);border-color:rgba(56,245,157,.25);animation:slideIn .4s both}
 .achip b{font-weight:600;margin-right:3px} .achip.red{border-color:rgba(255,93,108,.55);color:#ffa3ad} .achip.amber{border-color:rgba(255,190,85,.5);color:#ffd28a}
 .hleft .errs{margin-top:10px;font-size:12px}
@@ -481,6 +487,10 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
 @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .cv .cvx{margin-top:5px;display:flex;flex-wrap:wrap;gap:6px}
 .cv .cvx button,.cv .cvx a{font-size:11.5px;padding:3px 10px;border-radius:12px;color:var(--cyan);background:rgba(12,24,18,.6);border:1px solid rgba(56,245,157,.35);text-decoration:none}
+.cv .cvag{margin-top:8px;display:grid;gap:7px}
+.cv .cvag button{display:block;width:100%;text-align:left;padding:8px 12px;border-radius:10px;background:rgba(10,22,16,.72);border:1px solid rgba(56,245,157,.22);color:#c4ead8;line-height:1.5}
+.cv .cvag button:hover{border-color:var(--cyan)} .cv .cvag b{display:block;font-weight:600;font-size:12px;color:var(--cyan);margin-bottom:2px} .cv .cvag b i{font-style:normal;color:#eafff4;margin-left:4px}
+.cv .cvag span{display:flex;justify-content:space-between;gap:14px;font-size:12.5px} .cv .cvag em{font-style:normal;color:#73a88f;font-size:11.5px;white-space:nowrap;max-width:38%;overflow:hidden;text-overflow:ellipsis} .cv .cvag .more{color:#73a88f;font-size:11.5px}
 .cvin{display:flex;gap:8px;align-items:center;padding:6px 6px 6px 14px;border-radius:24px;background:rgba(11,23,17,.55);
   border:1px solid rgba(56,245,157,.3);backdrop-filter:blur(6px);transition:border-color .2s,box-shadow .2s}
 .cvin:focus-within{border-color:var(--cyan);box-shadow:0 0 22px rgba(56,245,157,.25)}
@@ -666,6 +676,7 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
       <button id="sGo">Search</button><button class="pri" id="sAsk">✨ Ask</button></div>
     <div id="sAns"></div><div id="sRes"></div><div class="why" id="sStat"></div></section>
   <section data-tab="system" class="card up" style="--d:.02s"><h2>↑ TED version</h2><div id="upBox"></div></section>
+  <section data-tab="system" class="card up" style="--d:.04s"><h2>⚙ Quick settings</h2><div id="swBox"></div></section>
   <section data-tab="system" class="card hl" style="--d:.05s"><h2>🩺 Connection health</h2><div id="hlist"></div>
     <div class="acts" style="margin-top:12px">
       <button data-sys="setup">🔌 Set up connections</button><button data-sys="config">⚙ Edit settings</button>
@@ -1019,7 +1030,7 @@ function render(){
   if(S.briefing && S.briefing !== lastBrief){ lastBrief = S.briefing; setTimeout(() => typeBrief(S.briefing), firstRender ? 600 : 0); }
   renderCalendar(S.calendar);
   renderMetrics(S.metrics);
-  renderMacros(); renderFiles(); renderFolders(); renderTasks(); renderHealthDot();
+  renderMacros(); renderFiles(); renderFolders(); renderTasks(); renderHealthDot(); renderSwitches();
   if(TAB === "work") renderDayReport();
   const nSm = renderAgenda();
   // Мэйл ба чат тусдаа: чат (Viber, Messenger, Discord, Google Chat) нүүрний доод мөр болон «Chats» хэсэгт
@@ -1541,6 +1552,27 @@ document.body.addEventListener("click", async e => { const b = e.target.closest(
 $("demoBtn").onclick = async () => { const on = !S.demo;
   if(!confirm(on ? "Switch to demo mode?" : "Leave demo mode and use your real connections? (They must be set up in config.yaml)")) return;
   await api("/api/settings/demo", {on}); await api("/api/system/restart", {}); toast("Restarting…"); setTimeout(() => location.reload(), 7000); };
+/* ================= Quick settings ================= */
+const SW = {
+  auto_read: ["Mark unimportant mail as read", "TED marks newsletters and automatic messages as read by itself. It never deletes or archives them, and you can undo it.",
+              n => `Turn this on?${n ? `\n\nTED will also mark the ${n} unimportant messages it has already sorted as read.` : ""}\n\nYou can undo each one in the activity log.`],
+  chats: ["Show Viber, Messenger and Discord messages", "TED reads new messages from Windows notifications on this computer. It never sends a reply by itself."]
+};
+function renderSwitches(){
+  const v = S.switches || {}, html = Object.entries(SW).map(([k, [t, d]]) => `<label class="sw"><input type="checkbox" data-sw="${k}" ${v[k] ? "checked" : ""}><i></i><span><b>${t}</b>${d}</span></label>`).join("");
+  if($("swBox").dataset.sig !== html){ $("swBox").dataset.sig = html; $("swBox").innerHTML = html; }
+}
+document.body.addEventListener("click", async e => {
+  const b = e.target.closest("[data-sw]"); if(!b) return;
+  const k = b.dataset.sw, on = b.tagName === "INPUT" ? b.checked : true;
+  const n = (S.auto || []).filter(i => i.status === "auto" && i.action === "mark_read").length;
+  if(on && SW[k][2] && !confirm(SW[k][2](n))){ b.checked = false; return; }
+  b.disabled = true;
+  try{ S.switches = await api("/api/settings/switch", {name: k, on}); toast(`${SW[k][0]}: ${on ? "on" : "off"}`, "ok"); setTimeout(load, 1500); }
+  catch(err){ toast(err.message, "err"); if(b.tagName === "INPUT") b.checked = !on; }
+  finally{ b.disabled = false; $("swBox").dataset.sig = ""; renderSwitches(); }
+});
+
 /* ================= TED version: check, update, go back ================= */
 let UP = null, upWatch = null;
 const upDate = d => d ? new Date(d + "T00:00").toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"}) : "";
@@ -1606,7 +1638,7 @@ $("upBox").addEventListener("click", async e => { const b = e.target.closest("[d
     if(a === "check"){ b.textContent = "Checking…"; UP = await api("/api/update/check", {}); renderUpdate(); if(!UP.available) toast("You have the newest version", "ok"); load(); }
     else { showUpd(a === "apply" ? "downloading" : "testing"); await api(`/api/update/${a}`, {}); setTimeout(watchUpdate, 500); }
   }catch(err){ $("updLay").className = ""; toast(err.message, "err"); renderUpdate(); } });
-function renderHealthDot(){ const h = S.health || {}; $("upDot").style.display = S.update && S.update.available ? "" : "none"; $("hdot").className = "hdot " + (h.overall === "error" ? "error" : h.overall === "warn" ? "warn" : ""); }
+function renderHealthDot(){ const h = S.health || {}; $("upDot").style.display = S.update && S.update.available ? "" : "none"; $("hdot").className = "hdot " + (h.overall === "error" ? "error" : h.overall === "warn" ? "amb" : ""); }
 
 /* ================= Voice (push-to-talk) ================= */
 const VOICE = {rec: null};
@@ -2015,7 +2047,7 @@ function renderChats(){
       <span class="ap ${appKey(it)}">${APPMARK[appKey(it)] || "•"}</span>
       <span style="min-width:0"><div class="cn">${esc(it.sender)}<em>${esc(srcName(it))} · ${when(it.received)}</em></div>
       <div class="cs">${esc(it.summary || it.snippet || "")}</div></span></button>`).join("")
-    || `<div class="chempty">${S.app_notif || DEMO_CHATS ? "No new chat messages." : "Viber, Messenger, Discord and Google Chat will appear here — turn on <b>app_notifications</b> in settings (README 3.14)."}</div>`;
+    || `<div class="chempty">${S.app_notif || DEMO_CHATS ? "No new chat messages." : `Viber, Messenger and Discord messages can appear here. TED reads them from Windows notifications. <button data-sw="chats" style="margin-left:8px;padding:3px 12px;font-size:12px">Turn on</button>`}</div>`;
   if($("chList").dataset.sig !== html){ $("chList").dataset.sig = html; $("chList").innerHTML = html; }
 }
 let DEMO_CHATS = false;
@@ -2036,6 +2068,8 @@ function cvTurnHtml(t){
   let x = "";
   if(t.plan && t.plan.type === "macro") x = `<div class="cvx"><button data-cvrun="${t.id}">▶ Review & run</button></div>`;
   if(t.sources && t.sources.length) x = `<div class="cvx">${t.sources.slice(0, 5).map(s => `<a href="#" data-open="${esc(s.path)}">${FICON(s.name)} ${esc(s.name)}</a>`).join("")}</div>`;
+  if(t.sections && t.sections.length) x = `<div class="cvag">${t.sections.map(s => `<button data-go="${esc(s.go)}"><b>${esc(s.title)} <i>${s.items.length}</i></b>${
+    s.items.slice(0, 5).map(i => `<span>${esc(i.text)}${i.sub ? `<em>${esc(/^\d{4}-\d\d-\d\d$/.test(i.sub) ? SMDATE(i.sub) : i.sub)}</em>` : ""}</span>`).join("")}${s.items.length > 5 ? `<span class="more">and ${s.items.length - 5} more</span>` : ""}</button>`).join("")}</div>`;
   return `<div class="cv ${t.who}${t.think ? " think" : ""}" data-t="${t.id}"><small>${t.who === "me" ? "You" : "TED"} · ${cvTime(t.ts)}${t.voice ? " · 🎙" : ""}</small><span>${esc(t.text)}</span>${x}</div>`;
 }
 function renderConvo(typeLast){
@@ -2043,7 +2077,8 @@ function renderConvo(typeLast){
   log.innerHTML = CONVO.slice(-30).map(cvTurnHtml).join("");
   const last = log.lastElementChild;
   if(typeLast && last && last.classList.contains("ted") && !last.classList.contains("think")) typeInto(last.querySelector("span"), CONVO[CONVO.length - 1].text);
-  log.scrollTop = log.scrollHeight;
+  // Урт жагсаалттай хариуг ЭХНЭЭС нь харуулна (доод үзүүр рүү нь үсрэхгүй)
+  log.scrollTop = last && last.offsetHeight > log.clientHeight ? last.offsetTop - log.offsetTop - 40 : log.scrollHeight;
 }
 function addTurn(who, text, extra){
   const t = {id: Date.now() + Math.random().toString(36).slice(2, 6), who, text: text || "", ts: Date.now(), ...(extra || {})};
@@ -2062,6 +2097,7 @@ function planReply(r){
     text = (m ? `${m.title || m.name}. ` : "") + (r.say || "Ready. Please review and run it.");
     extra.plan = r; CVX[r.macro] = r;
   }
+  if(r.type === "agenda") extra.sections = r.sections;
   if(r.type === "files" && r.sources) extra.sources = r.sources.map(s => ({name: s.name, path: s.path}));
   return [text, extra];
 }
@@ -2082,6 +2118,7 @@ $("cvGo").onclick = cvSend;
 $("cvIn").addEventListener("keydown", e => { if(e.key === "Enter") cvSend(); });
 $("cvLog").addEventListener("click", e => {
   const a = e.target.closest("[data-open]"); if(a){ e.preventDefault(); openFile(a.dataset.open); return; }
+  const g = e.target.closest("[data-go]"); if(g){ goWork(g.dataset.go); return; }
   const b = e.target.closest("[data-cvrun]"); if(!b) return;
   const t = CONVO.find(x => x.id === b.dataset.cvrun); if(!t || !t.plan) return;
   const m = (S && S.macros || []).find(x => x.name === t.plan.macro);
@@ -2158,7 +2195,8 @@ function renderHud(){
   const mu = noChat(S.urgent).length, mp = noChat(S.pending).length;
   if(mu) chips.push(`<button class="achip red" data-open="mail"><b>${mu}</b> urgent</button>`);
   if(mp) chips.push(`<button class="achip amber" data-open="mail"><b>${mp}</b> waiting for you</button>`);
-  if(ag.overdue && ag.overdue.length) chips.push(`<button class="achip amber" data-open="mail"><b>${ag.overdue.length}</b> overdue</button>`);
+  const late = (ag.overdue || []).length + lateTasks().length;
+  if(late) chips.push(`<button class="achip amber" data-open="${(ag.overdue || []).length ? "mail" : "tasks"}"><b>${late}</b> overdue</button>`);
   const ev = S.calendar || [];
   if(ev.length) chips.push(`<button class="achip" data-open="calendar"><b>${ev.length}</b> event${ev.length > 1 ? "s" : ""} today</button>`);
   const sig = chips.join("");
@@ -2173,15 +2211,20 @@ function renderHud(){
 function bRow(cls, title, meta, act){
   return `<div class="bdr ${cls}" data-bact="${act}"><i></i><div><div class="bt">${esc(title)}</div><div class="bm">${meta}</div></div></div>`;
 }
+const dueTasks = () => (S.tasks.open || []).filter(t => t.days_left !== null && t.days_left !== undefined && t.days_left <= 0 && t.kind !== "meeting");
+const lateTasks = () => dueTasks().filter(t => t.days_left < 0);
 function renderBoard(){
   const ag = (S.sm_state && S.sm_state.agenda) || {today: [], upcoming: [], overdue: []};
   const open = [], done = [];
   noChat(S.urgent).forEach(it => open.push(bRow("red", it.summary || it.subject, `<b>${esc(srcName(it))}</b> · ${esc(it.sender)} · ${when(it.received)}`, "mail")));
-  if(ag.overdue.length) open.push(bRow("amber", `${ag.overdue.length} overdue School Manager task${ag.overdue.length > 1 ? "s" : ""}`, `<b>SCHOOL MANAGER</b> · overdue`, "mail"));
+  const taskRow = t => open.push(bRow(t.days_left < 0 ? "red" : "amber", t.title, `<b>TASK</b> · ${esc(dueLabel(t))}`, "tasks"));
+  dueTasks().filter(t => t.days_left === 0).forEach(taskRow);
   ag.today.forEach(p => open.push(bRow("amber", p.activity, `<b>SCHOOL MANAGER</b> · today · ${esc(STATUS_EN[p.status] || p.status || "")}`, "mail")));
   noChat(S.pending).forEach(it => open.push(bRow("amber", it.summary || it.subject, `<b>${esc(srcName(it))}</b> · ${esc(it.sender)} · waiting for you`, "mail")));
-  (S.tasks.open || []).filter(t => t.days_left !== null && t.days_left !== undefined && t.days_left <= 0 && t.kind !== "meeting")
-    .forEach(t => open.push(bRow(t.days_left < 0 ? "red" : "amber", t.title, `<b>TASK</b> · ${esc(dueLabel(t))}`, "tasks")));
+  lateTasks().forEach(taskRow);
+  if(ag.overdue.length) open.push(bRow("red", `${ag.overdue.length} overdue School Manager plan${ag.overdue.length > 1 ? "s" : ""}`, `<b>SCHOOL MANAGER</b> · overdue`, "mail"));
+  if(!open.length) open.push(`<div class="bdempty">Nothing open. 👌</div>`);
+  if(ag.upcoming.length) open.push(`<div class="bdsub">Coming up</div>`);
   ag.upcoming.forEach(p => open.push(bRow("", p.activity, `<b>SCHOOL MANAGER</b> · coming up ${esc(SMDATE(p.startDate))}`, "mail")));
   const act = {archive: "archived", mark_read: "marked as read"};
   noChat(S.auto).forEach(it => done.push(bRow("ok", it.summary || it.subject,
@@ -2189,16 +2232,17 @@ function renderBoard(){
   noChat(S.done).forEach(it => done.push(bRow("ok", it.summary || it.subject,
     `<b>${esc(srcName(it))}</b> · ${{sent: "reply sent", handled: "handled on another device"}[it.status] || "skipped"}`, "mail")));
   (S.tasks.done || []).slice(0, 5).forEach(t => done.push(bRow("ok", t.title, `<b>TASK</b> · done`, "tasks")));
-  const o = open.join("") || `<div class="bdempty">Nothing open. 👌</div>`, d = done.join("") || `<div class="bdempty">Nothing yet today.</div>`;
+  const o = open.join(""), d = done.join("") || `<div class="bdempty">Nothing yet today.</div>`;
   if($("bOpen").dataset.sig !== o){ $("bOpen").dataset.sig = o; $("bOpen").innerHTML = o; [...$("bOpen").children].forEach((c, i) => c.style.animationDelay = Math.min(i, 12)*.04 + "s"); }
   if($("bDone").dataset.sig !== d){ $("bDone").dataset.sig = d; $("bDone").innerHTML = d; [...$("bDone").children].forEach((c, i) => c.style.animationDelay = Math.min(i, 12)*.04 + "s"); }
-  const nOpen = noChat(S.urgent).length + noChat(S.pending).length + ag.today.length + (ag.overdue.length ? 1 : 0);
+  const nOpen = noChat(S.urgent).length + noChat(S.pending).length + ag.today.length + ag.overdue.length + dueTasks().length;
   $("bOpenN").textContent = nOpen; $("bOpenN").classList.toggle("hot", noChat(S.urgent).length > 0);
   $("bDoneN").textContent = noChat(S.auto).length + noChat(S.done).length;
 }
 $("hRight").addEventListener("click", e => { const r = e.target.closest("[data-bact]"); if(!r) return;
   r.dataset.bact === "tasks" ? goCard("work", ".card.tk") : openDrawer("mail"); });
-$("hAttn").addEventListener("click", e => { const b = e.target.closest("[data-open]"); if(b) openDrawer(b.dataset.open); });
+$("hAttn").addEventListener("click", e => { const b = e.target.closest("[data-open]"); if(b) goWork(b.dataset.open); });
+const goWork = k => k === "tasks" ? goCard("work", ".card.tk") : openDrawer(k);
 
 function layoutHud(){
   const hud = $("hud"); if(hud.classList.contains("hidden")) return;

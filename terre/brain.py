@@ -2,6 +2,7 @@
 Gemini түлхүүргүй үед энгийн дүрмээр ажиллана (демо)."""
 import json
 import logging
+import re
 from typing import Literal
 
 from pydantic import BaseModel
@@ -129,9 +130,37 @@ TRIAGE_PROMPT = """Чи бол {owner}-ийн хувийн туслах TED. Д�
 """
 
 
+# Дансны аюулгүй байдлын мэйл: хямд загвар үүнийг "автомат мэдэгдэл" гээд нуух нь бий. Ингэж нуувал дансыг тань
+# хэн нэгэн эзэлсэн ч та мэдэхгүй. Тиймээс ангиллыг нь дүрмээр баталгаажуулна (нэмэлт токен зарцуулахгүй).
+SECURITY = re.compile(r"""security\s+(alert|notification|warning|notice)|suspicious|unusual\s+(activity|sign|login)|unauthori[sz]ed
+    |new\s+(sign[\s-]?in|log[\s-]?in|device)|(sign|log)[\s-]?in\s+(from|on|to)\s+(a\s+)?(new|your|unrecogni[sz]ed)|was\s+this\s+you
+    |passkey|password\s+(was|has\s+been)\s+(changed|reset)|recovery\s+(email|phone)|two[\s-]?(factor|step)
+    |аюулгүй\s+байдлын\s+(анхааруулга|сэрэмжлүүлэг|мэдэгдэл)|шинэ\s+төхөөрөмж|сэжигтэй|нууц\s+үг\S*\s+(солигд|өөрчлөгд)""", re.I | re.X)
+SECURITY_FROM = re.compile(r"(no-?reply|security|accounts?|alerts?|notifications?|support)[^@]*@", re.I)
+
+
+def is_security(item):
+    """Автомат хаягаас ирсэн, дансны нэвтрэлт/нууц үгийн тухай мэйл эсэх. Гарчиг, товч агуулгаар нь л шалгана."""
+    if item.get("source") not in ("gmail", "outlook", "imap"):
+        return False
+    addr = (item.get("meta") or {}).get("from_addr") or ""
+    return bool(SECURITY_FROM.search(addr) and SECURITY.search(f"{item.get('subject', '')} {(item.get('snippet') or '')[:160]}"))
+
+
+def _security(item, t):
+    if t["category"] == "auto" and is_security(item):
+        addr = (item.get("meta") or {}).get("from_addr") or "?"
+        t.update(category="urgent", action="none", draft="", security=True,
+                 reason=L(f"Дансны аюулгүй байдал. Та өөрөө хийсэн эсэхээ шалгаарай. Мэйл доторх холбоосоор биш, албан сайтаар нь орно уу. Илгээгч: {addr}",
+                          f"Account security. Check that this was you. Open the official site yourself, not the link in the mail. From: {addr}"))
+    return t
+
+
 def triage(item):
     if not gemini_key():
-        return _heuristic(item)
+        t = _security(item, _heuristic(item))
+        t.pop("security", None)
+        return t
     from . import learn
     prompt = TRIAGE_PROMPT.format(
         today=__import__("datetime").date.today().isoformat() + " (" + ["Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба", "Ням"][__import__("datetime").date.today().weekday()] + ")",
@@ -147,9 +176,9 @@ def triage(item):
     try:
         resp = _gen(_fast(), prompt, response_mime_type="application/json",
                     response_schema=Triage, temperature=0.3)
-        t = Triage(**json.loads(resp.text)).model_dump()
+        t = _security(item, Triage(**json.loads(resp.text)).model_dump())
         # Хямд загвар ангилна, хариу ноорогийг илүү чадвартай загвар бичнэ
-        if t["category"] != "auto" and _fast() != _model():
+        if t["category"] != "auto" and not t.pop("security", False) and _fast() != _model():
             try:
                 t["draft"] = redraft({**item, "draft": t["draft"]},
                                      "Энэ мессежид сайн, бүрэн хариу ноорог бич (мессеж ирсэн хэлээр нь)")
@@ -392,6 +421,9 @@ def plan_command(text, commands, metrics, context):
         if any(low.startswith(w) for w in ("where is", "where's", "where are", "what did", "find the", "find my", "show me the")) \
                 and "drive" not in low:
             return {"type": "files", "query": text}
+        if any(w in low for w in ("ямар ажил", "ямар ажлууд", "юу хийх", "өнөөдрийн ажил", "what do i have", "my day", "my tasks",
+                                  "on my plate", "to do today", "should i do")):
+            return {"type": "agenda", "when": "week" if any(w in low for w in ("week", "долоо хоног")) else "today"}
         rules = [("ирц", "Багшийн ирц тэмдэглэх"), ("өвчтэй", "Багшийн ирц тэмдэглэх"), ("чөлөө", "Багшийн ирц тэмдэглэх"),
                  ("тасалсан", "Багшийн ирц тэмдэглэх"), ("хоцорсон", "Багшийн ирц тэмдэглэх"), ("тэмдэглэл", "Ажлын тэмдэглэл нэмэх"),
                  ("биелсэн", "Төлөвлөгөөний төлөв солих"), ("цагийн тооцоо", "Цагийн тооцоо (Excel)"),
@@ -445,13 +477,16 @@ def plan_command(text, commands, metrics, context):
 Хөтөлбөр/ажиглалттай багш нар: {json.dumps(context.get("curriculum_teachers", []), ensure_ascii=False)}
 School Manager-ийн товч мэдээ: {json.dumps(context.get("sm_summary") or {}, ensure_ascii=False)}
 School Manager-ийн одоогийн тоонууд: {json.dumps(metrics, ensure_ascii=False)}
-Нээлттэй даалгаврууд: {json.dumps(context.get("tasks", []), ensure_ascii=False)}
-Өнөөдрийн календарь: {json.dumps(context.get("calendar", []), ensure_ascii=False)}
+Одоо хийх, хүлээгдэж буй БҮХ ажил (мэйл, календарь, даалгавар, School Manager): {json.dumps(context.get("work", {}), ensure_ascii=False)}
 
 Дүрэм:
 - Компьютер дээрх файл, баримт бичиг хайх эсвэл түүний агуулгын талаар асуувал (тушаал, тайлан, албан бичигт юу гэж байсан,
   файл хаана байна): {{"type":"files","query":"хайх гол үгс эсвэл асуулт"}}
-- Даалгавар, хугацаа, өнөөдрийн хуваарийн талаар асуувал дээрх жагсаалтаас товч хариул: {{"type":"answer","say":"..."}}
+- Өнөөдөр ямар ажилтай, юу хийх, юу хүлээгдэж байгааг ерөнхийд нь асуувал эсвэл харуул гэвэл ("өнөөдөр ямар ажлууд байна",
+  "what do I have today", "what's on my plate"): {{"type":"agenda","when":"today"}}. Энэ долоо хоног, ойрын өдрүүдийг асуувал
+  "when":"week". Хариуг TED өөрөө бүрэн угсарна — say бүү бич.
+- Тэдгээрээс нарийн зүйл асуувал (аль нь хамгийн хоцорсон, маргаашийн уулзалт, хэний мэйл) "хүлээгдэж буй БҮХ ажил" жагсаалтаас
+  товч хариул: {{"type":"answer","say":"..."}}. Жагсаалтад байгаа зүйлийг "байхгүй" гэж хэзээ ч бүү хэл.
 - Тушаалтай таарвал: {{"type":"macro","macro":"<нэр яг>","params":{{...}},"say":"юу хийх гэж байгаагаа 1 өгүүлбэрээр"}}
   * teacher: жагсаалтаас ЯГ бүтэн нэрийг бич (хэрэглэгч нэрийн зөвхөн нэг хэсгийг хэлсэн бол жагсаалтаас бүрэн нэрийг ол; жагсаалтад байхгүй нэр зохиож болохгүй). Олон таарвал хоосон үлдээж say-д асуу.
   * plan: жагсаалтаас яг нэрийг бич.
