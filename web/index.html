@@ -268,6 +268,17 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 .tabs button:hover:not(.on){color:var(--txt)}
 .tb{background:var(--red);color:#fff;border-radius:8px;font-size:10.5px;padding:0 6px;margin-left:3px}
 .tb:empty{display:none}
+.up{grid-column:span 12}
+.uprow{display:flex;align-items:center;gap:18px;flex-wrap:wrap} .uprow .uv{font-size:26px;font-weight:600;letter-spacing:.5px;color:var(--txt)}
+.uprow .ud{flex:1;min-width:220px;color:var(--mut);font-size:13.5px;line-height:1.5} .uprow .ud b{color:var(--cyan);font-weight:600}
+.uprow .acts{margin:0} .upnew{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);animation:slideIn .4s both}
+.upnew h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--cyan)} .upnew ul{margin:0 0 10px;padding-left:18px;font-size:13.5px;line-height:1.65} .upnew ul:last-child{margin-bottom:0}
+#updLay{position:fixed;inset:0;z-index:200;background:rgba(0,3,1,.94);display:none;align-items:center;justify-content:center;text-align:center}
+#updLay.on{display:flex;animation:fadeUp .35s both} @keyframes fadeUp{from{opacity:0}to{opacity:1}}
+#updLay .ring{width:86px;height:86px;margin:0 auto 26px;border-radius:50%;border:2px solid rgba(56,245,157,.18);border-top-color:var(--cyan);animation:r 1.1s linear infinite;box-shadow:0 0 34px rgba(56,245,157,.25)}
+#updLay.end .ring{animation:none;border-color:var(--cyan)} #updLay.bad .ring{animation:none;border-color:var(--amber);box-shadow:0 0 34px rgba(255,190,80,.25)}
+#updLay h2{margin:0 0 10px;font-size:25px;font-weight:500} #updLay p{margin:0 auto;max-width:560px;color:var(--mut);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+#updLay .ask{color:var(--amber)} #updLay button{margin-top:22px}
 .hdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:4px;background:var(--green);box-shadow:0 0 6px var(--green)}
 .hdot.warn{background:var(--amber);box-shadow:0 0 6px var(--amber)} .hdot.error{background:var(--red);box-shadow:0 0 8px var(--red);animation:breathe 1s infinite}
 [data-tab].hidden{display:none!important}
@@ -549,7 +560,7 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
   </div>
   <nav class="tabs" id="tabs">
     <button data-tab="home" class="on">Home</button><button data-tab="work">Work <span class="tb" id="tbWork"></span></button>
-    <button data-tab="files">Files</button><button data-tab="system">System <span class="hdot" id="hdot"></span></button>
+    <button data-tab="files">Files</button><button data-tab="system">System <span id="upDot" title="A new version of TED is ready" style="display:none;color:#eafff4;font-weight:700;line-height:1">↑</span><span class="hdot" id="hdot"></span></button>
   </nav>
   <div class="clock"><div class="t" id="clk">--:--</div><div class="d" id="date"></div></div>
   <button id="wakeBtn" style="display:none" title="Pause / resume “Hey Ted” (e.g. during a phone call)">🎧</button>
@@ -617,6 +628,7 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
   </div>
 </section>
 
+<div id="updLay" role="status" aria-live="polite"><div><div class="ring"></div><h2 id="updT"></h2><p id="updP"></p><button id="updOk" style="display:none">Close</button></div></div>
 <main>
   <section data-tab="work" class="card sm" style="--d:.3s"><h2>⚙ Commands · School Manager <span id="smStatus"></span></h2>
     <div class="cmd"><input id="cmdIn" placeholder="Give TED a command in English or Mongolian… e.g. Mark [teacher] as sick today" autocomplete="off">
@@ -653,6 +665,7 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
     <div class="cmd"><input id="sQ" placeholder="e.g. What did order A-145 say?  or  attendance report" autocomplete="off">
       <button id="sGo">Search</button><button class="pri" id="sAsk">✨ Ask</button></div>
     <div id="sAns"></div><div id="sRes"></div><div class="why" id="sStat"></div></section>
+  <section data-tab="system" class="card up" style="--d:.02s"><h2>↑ TED version</h2><div id="upBox"></div></section>
   <section data-tab="system" class="card hl" style="--d:.05s"><h2>🩺 Connection health</h2><div id="hlist"></div>
     <div class="acts" style="margin-top:12px">
       <button data-sys="setup">🔌 Set up connections</button><button data-sys="config">⚙ Edit settings</button>
@@ -1488,6 +1501,7 @@ document.body.addEventListener("click", async ev => {
   catch(e){ toast(e.message, "err"); }
 });
 async function loadSystem(){
+  loadUpdate();
   try{
     const [h, j, l] = await Promise.all([api("/api/health"), api("/api/journal?limit=120"), api("/api/learn")]);
     $("hlist").innerHTML = h.items.map((r, i) => `<div class="hrow ${r.status}" style="animation-delay:${i*.04}s"><div class="d"></div><div><b>${esc(r.name)}</b>${r.last_ok ? `<div class="hm">✓ ${esc(r.last_ok)}</div>` : ""}</div>
@@ -1527,7 +1541,72 @@ document.body.addEventListener("click", async e => { const b = e.target.closest(
 $("demoBtn").onclick = async () => { const on = !S.demo;
   if(!confirm(on ? "Switch to demo mode?" : "Leave demo mode and use your real connections? (They must be set up in config.yaml)")) return;
   await api("/api/settings/demo", {on}); await api("/api/system/restart", {}); toast("Restarting…"); setTimeout(() => location.reload(), 7000); };
-function renderHealthDot(){ const h = S.health || {}; $("hdot").className = "hdot " + (h.overall === "error" ? "error" : h.overall === "warn" ? "warn" : ""); }
+/* ================= TED version: check, update, go back ================= */
+let UP = null, upWatch = null;
+const upDate = d => d ? new Date(d + "T00:00").toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"}) : "";
+function renderUpdate(){
+  const u = UP; if(!u) return;
+  const j = u.job || {}, bad = !u.available && (j.state === "failed" || j.state === "reverted") && Date.now()/1000 - j.ts < 86400;
+  const line = !u.can_update ? "This copy runs from the source folder, so it cannot update itself."
+    : u.available ? `<b>Version ${esc(u.latest)} is ready.</b> It takes about a minute, and TED restarts by itself.`
+    : u.checked ? `You have the newest version. Checked ${esc(new Date(u.checked*1000).toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"}))}.`
+    : "TED looks for a new version once a day.";
+  $("upBox").innerHTML = `<div class="uprow"><div class="uv">TED ${esc(u.version)}</div>
+      <div class="ud">${line}${u.date ? `<br>Installed version: ${esc(upDate(u.date))}.` : ""}</div>
+      <div class="acts">${u.can_update ? (u.available ? `<button class="pri" data-up="apply">↑ Update TED</button>` : `<button data-up="check">Check for updates</button>`) : ""}
+        ${u.can_update && u.previous ? `<button data-up="rollback">↶ Go back to ${esc(u.previous)}</button>` : ""}</div></div>
+    ${bad ? `<div class="warn" style="margin-top:10px">${esc(UPD[j.state][0])}. ${esc(j.msg || "")}</div>` : ""}
+    ${u.available ? `<div class="upnew">${(u.news || []).length ? u.news.map(n => `<h3>New in ${esc(n.version)}</h3><ul>${(n.en || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("") : "Small fixes."}</div>` : ""}`;
+}
+const UPD = {
+  downloading: ["Downloading the new version", "You can keep working. Nothing has changed yet."],
+  testing: ["Testing the new version", "TED checks that it works before installing it."],
+  permission: ["Windows needs your permission", "A window asks if this app can make changes (pythonw.exe). Press Yes. If you don't see it, look at the taskbar."],
+  preparing: ["Installing", "Please don't turn off the computer."], stopping: ["Installing", "Please don't turn off the computer."],
+  installing: ["Installing", "Please don't turn off the computer."],
+  restarting: ["Restarting TED", "This page comes back by itself."],
+  reverting: ["Going back to the old version", "The new version did not start, so TED is putting the old one back."],
+  done: ["Update complete, Sir", ""],
+  cancelled: ["Update cancelled", "You pressed No, so nothing was changed."],
+  reverted: ["The old version is back", "The new version did not start. Your settings and data are safe."],
+  failed: ["The update did not work", ""], idle: ["You have the newest version", ""]
+};
+async function loadUpdate(){ try{ UP = await api("/api/update"); renderUpdate(); if(UP.job && UPD_BUSY.has(UP.job.state) && Date.now()/1000 - UP.job.ts < 600) watchUpdate(); }catch(e){} }
+const UPD_BUSY = new Set(["downloading", "testing", "permission", "preparing", "stopping", "installing", "restarting", "reverting"]);
+function showUpd(state, msg){
+  const [t, p] = UPD[state] || UPD.installing, busy = UPD_BUSY.has(state);
+  $("updLay").className = "on" + (busy ? "" : state === "done" || state === "idle" ? " end" : " bad");
+  $("updT").textContent = t; $("updP").textContent = msg || p; $("updP").className = state === "permission" ? "ask" : "";
+  $("updOk").style.display = busy || state === "done" ? "none" : "";
+}
+function watchUpdate(){
+  if(upWatch) return;
+  let last = "", lost = 0;
+  upWatch = setInterval(async () => {
+    let j;
+    try{ j = (UP = await api("/api/update")).job || {}; lost = 0; }
+    catch(e){                                          // TED зогссон: шинэ хувилбар асахыг хүлээнэ
+      lost++;
+      if(lost > 300) showUpd("failed", "TED is not answering. Please start it from the Start menu.");
+      else if(lost > 1) showUpd(last === "reverting" ? "reverting" : "restarting");
+      return;
+    }
+    if(j.state !== last){ last = j.state; showUpd(j.state, j.state === "failed" ? j.msg : ""); }
+    if(UPD_BUSY.has(j.state)) return;
+    clearInterval(upWatch); upWatch = null; renderUpdate();
+    if(j.state === "done"){ $("updP").textContent = `TED ${j.from} → ${UP.version}`; setTimeout(() => { location.hash = "#system"; location.reload(); }, 2200); }
+  }, 700);
+}
+$("updOk").onclick = () => { $("updLay").className = ""; loadUpdate(); };
+$("upBox").addEventListener("click", async e => { const b = e.target.closest("[data-up]"); if(!b) return;
+  const a = b.dataset.up;
+  if(a === "rollback" && !confirm(`Go back to version ${UP.previous}? Your settings and data stay as they are.`)) return;
+  b.disabled = true;
+  try{
+    if(a === "check"){ b.textContent = "Checking…"; UP = await api("/api/update/check", {}); renderUpdate(); if(!UP.available) toast("You have the newest version", "ok"); load(); }
+    else { showUpd(a === "apply" ? "downloading" : "testing"); await api(`/api/update/${a}`, {}); setTimeout(watchUpdate, 500); }
+  }catch(err){ $("updLay").className = ""; toast(err.message, "err"); renderUpdate(); } });
+function renderHealthDot(){ const h = S.health || {}; $("upDot").style.display = S.update && S.update.available ? "" : "none"; $("hdot").className = "hdot " + (h.overall === "error" ? "error" : h.overall === "warn" ? "warn" : ""); }
 
 /* ================= Voice (push-to-talk) ================= */
 const VOICE = {rec: null};

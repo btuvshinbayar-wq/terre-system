@@ -655,6 +655,29 @@ async def _run_job(job):
             notify.info("Хуваарьт ажил бүтсэнгүй", f"{job['command']}: {why}")
 
 
+_update_next = 0
+
+
+async def _check_update():
+    """Өдөрт нэг удаа шинэ хувилбар байгаа эсэхийг хараад нэг л удаа мэдэгдэнэ. Өөрөө суулгахгүй."""
+    global _update_next
+    from . import updater
+    if DEMO or time.time() < _update_next or (CFG.get("update") or {}).get("auto_check", True) is False or not updater.installed():
+        return
+    _update_next = time.time() + 86400
+    try:
+        r = await asyncio.to_thread(updater.check)
+    except Exception as e:
+        _update_next = time.time() + 3600
+        log.info("Шинэ хувилбар шалгаж чадсангүй: %s", e)
+        return
+    if r["available"] and learn.kv_get("update_notified") != r["sha"]:
+        learn.kv_set("update_notified", r["sha"])
+        from .config import EN
+        notify.info("TED update available" if EN() else "TED-ийн шинэ хувилбар гарлаа",
+                    f"Version {r['latest']}. Open System → Update TED." if EN() else f"{r['latest']} хувилбар. Систем → Update TED.", "/#system")
+
+
 async def scheduler_loop():
     """Хуваарьт ажлууд: өдрийн тайлан, даалгаврын сануулга, School Manager-ийн тушаалууд."""
     from . import dayreport
@@ -674,6 +697,8 @@ async def scheduler_loop():
                     notify.tasks_due(soon)
         except Exception:
             log.exception("Хуваарьт ажил алдаа")
+        if time.time() - started > 300:
+            await _check_update()
         if DEMO or not sm_enabled() or time.time() - started < 120:      # асах үеийн ачааллыг өнгөрөөнө
             continue
         for job in CFG.get("school_manager", {}).get("schedule") or []:

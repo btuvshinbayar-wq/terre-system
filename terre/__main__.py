@@ -54,5 +54,6 @@ def _quit():
     os._exit(0)
 
 
+(DATA / "pid").write_text(str(os.getpid()), encoding="utf-8")
 desktop.start(base, main.TOKEN, _refresh, _quit)
 uvicorn.run(main.app, host=host, port=port, log_config=None)

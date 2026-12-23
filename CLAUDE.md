@@ -24,6 +24,10 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
   slideIn/rise анимаци, toast) дагана.
 - **Түгээлт:** `installer/` дахь NSIS-ээр `TerreSystem-Setup-x.y.z.exe` (installer-ийн нэр, Эхлэх цэсийн нэрийг дараагийн хувилбарт TED болгоно). Python суулгах шаардлагагүй байх ёстой.
 
+- **Шинэчлэлт = `main` салбар.** Эзэн "Update TED" товчоор (`updater.py`) `main`-ийг шууд суулгадаг. Тиймээс `main` руу зөвхөн тест
+  давсан кодыг оруулна. Хэрэглэгчид мэдэгдэх өөрчлөлт бүрд `terre/changelog.json`-ийн ДЭЭД талд шинэ хувилбар нэмнэ (en, mn ижил тооны,
+  энгийн үгтэй мөр). Шинэчлэгч Python сан суулгадаггүй: шинэ сан хэрэгтэй бол заавал биш (lazy import) болго, эсвэл шинэ Setup гарга.
+  `terre/`, `web/`-ээс гадуурх файлд TED найдах ёсгүй.
 - **Найдвартай ажиллагаа:** буцаалт жинхэнэ мэйл дээр хийгдэх ёстой — чадахгүй бол алдаа гарга, худлаа "буцаалаа" гэж бүү бич
   (`engine._revert`). Gemini тасарсан үед мэйлийг "чухал биш" гэж бүү шийд (`brain.provisional` → `engine._retriage`).
   Хуваарьт ажлыг яг минутаар бүү тулга (`engine._sched_missed` алгассаныг нөхнө).
@@ -33,7 +37,7 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
 - `terre/main.py` FastAPI (127.0.0.1:8765, токен cookie хамгаалалт), `engine.py` гол мөчлөг, `brain.py` Gemini
 - `connectors/`: gmail, gcal, gchat, outlook, imap_mail, telegram (Telethon), school_manager (файлын хайрцаг + mirror унших)
 - `files.py`, `organizer.py` файл/хавтас цэгцлэх; `search.py` FTS5 хайлт; `tasks.py`, `calendar_write.py`;
-  `dayreport.py`; `journal.py` (буцаах); `health.py`; `learn.py`; `telegram_bot.py`; `desktop.py` (tray, товчлол, toast, Edge app цонх)
+  `updater.py` нэг товчоор шинэчлэх (helper + админ install процесс); `dayreport.py`; `journal.py` (буцаах); `health.py`; `learn.py`; `telegram_bot.py`; `desktop.py` (tray, товчлол, toast, Edge app цонх)
 - `web/index.html` самбар (Нүүр = HUD: TED реактор төвд + зангилаанууд, drawer, дуут dock; Ажил/Файл/Систем табууд)
 - `i18n.py` самбарын англи шошго (дотоод нэр монголоор), `stt.py` англи тушаалыг offline (Vosk) таних, `web/quick.html` товчлолын жижиг цонх
 - Суулгасан хувилбарт тохиргоо, өгөгдөл `%APPDATA%\Terre System\` (`installed.flag` байгаа үед)
@@ -41,6 +45,7 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
 ## Хөгжүүлэх
 - Демо: `config.yaml`-д `demo_mode: true` → `python -m terre` (холболтгүйгээр бүх зүйл ажиллана)
 - Тест: `python -m pytest -q tests` — өөрчлөлт бүрийн өмнө, дараа. `test_imap_live.py` нь localhost:9993 дээр Gmail шиг хавтастай
-  IMAP сервер (Dovecot) байвал л ажиллана, үгүй бол алгасна
+  IMAP сервер (Dovecot) байвал л ажиллана, үгүй бол алгасна. `test_updater.py` жинхэнэ процессоор ≈45 сек; Windows Python-оор
+  (Wine) бас ажиллана — `TED_TEST_HOME`-д `python\pythonw.exe`-тэй хавтас өгнө
 - Шалгалт: `python -m py_compile terre/*.py terre/connectors/*.py`, демо горимоор сервер асааж самбарыг браузераар шалгах
 - Дэлгэрэнгүй: `docs/PROJECT.md`

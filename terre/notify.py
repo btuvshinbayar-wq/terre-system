@@ -38,5 +38,5 @@ def tasks_due(items):
     _tg("push_tasks", items)
 
 
-def info(title, body):
-    _toast(title, body)
+def info(title, body, path="/"):
+    _toast(title, body, path)

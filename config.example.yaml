@@ -29,6 +29,9 @@ startup:
   speak: true                  # асахдаа дуугаар мэндчилэх
   open_browser: true           # самбарыг автоматаар нээх
 
+update:
+  auto_check: true             # өдөрт нэг удаа шинэ хувилбар шалгаж мэдэгдэнэ (өөрөө суулгахгүй; Систем таб → Update TED)
+
 server:
   host: "127.0.0.1"
   port: 8765

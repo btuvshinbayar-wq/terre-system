@@ -1,0 +1,40 @@
+[
+  {
+    "version": "1.2.0",
+    "date": "2026-12-23",
+    "en": [
+      "Update TED with one button (System tab). PowerShell is no longer needed.",
+      "TED tests every new version before installing it, and goes back to the old one if it does not start.",
+      "You can return to the previous version with one button."
+    ],
+    "mn": [
+      "TED-ийг нэг товчоор шинэчилнэ (Систем таб). PowerShell хэрэггүй болсон.",
+      "Шинэ хувилбарыг суулгахын өмнө шалгаж, асахгүй бол хуучин руу нь өөрөө буцаана.",
+      "Өмнөх хувилбар руу нэг товчоор буцаж болно."
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-23",
+    "en": [
+      "Delete and Undo now work on the second Gmail account.",
+      "If Gemini is down, no mail is hidden or marked as read. TED sorts it again later.",
+      "Mail you answered or moved on your phone leaves the open list.",
+      "Missed reminders and backups run later instead of being skipped.",
+      "New Gemini model and safer attachments."
+    ],
+    "mn": [
+      "Хоёр дахь Gmail дээр устгах, буцаах ажилладаг болсон.",
+      "Gemini тасарвал мэйлийг нуухгүй, уншсан болгохгүй. Дараа нь дахин ангилна.",
+      "Утаснаасаа хариулсан, зөөсөн мэйл нээлттэй жагсаалтаас хаагдана.",
+      "Алгассан сануулга, нөөцлөлийг дараа нь нөхнө.",
+      "Шинэ Gemini загвар, хавсралтын хамгаалалт."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-11-16",
+    "en": ["First version."],
+    "mn": ["Анхны хувилбар."]
+  }
+]

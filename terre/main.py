@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from . import brain, engine, files, health, journal, learn, organizer, store, tasks, voice
+from . import brain, engine, files, health, journal, learn, organizer, store, tasks, updater, voice
 from .config import CFG, DATA, DEMO, EN, HOME, ROOT, address, gemini_key, greeting, lang, save_config_value, source_enabled
 
 log = logging.getLogger("terre")
@@ -53,9 +53,13 @@ async def _wait_for_internet(timeout=60):
 
 async def _startup_sequence():
     from . import desktop
+    import sys
     st = CFG.get("startup", {})
-    if st.get("open_browser", True):
+    updated = "--updated" in sys.argv        # шинэчлэлтийн дараа: самбар аль хэдийн нээлттэй, өдрийн мэдээг дахин уншихгүй
+    if st.get("open_browser", True) and not updated:
         desktop.open_window("/")
+    if updated:
+        asyncio.create_task(_after_update())
     try:   # 2026-11-17: дуудах үг худал асаж бичигдсэн яриаг журналаас нэг удаа арилгана (TED-ийн өөрийн бичлэг)
         if learn.kv_get("purged_voice_v1", "") != "1":
             with journal._lock:
@@ -82,7 +86,23 @@ async def _startup_sequence():
             await engine.start_school_manager()
         except Exception as e:
             log.warning("School Manager асаасангүй: %s", e)
-    await engine.make_briefing(speak=st.get("speak", True))
+    await engine.make_briefing(speak=st.get("speak", True) and not updated)
+
+
+async def _after_update():
+    """Шинэ хувилбар амжилттай ассаныг helper баталсны дараа журналд бичиж, дуугаар хэлнэ."""
+    for _ in range(60):
+        s = updater.status()
+        if s.get("state") not in updater.BUSY:
+            break
+        await asyncio.sleep(1)
+    if s.get("state") != "done":
+        return
+    v = updater.version()
+    back = s.get("mode") == "rollback"
+    journal.add("system", (f"TED өмнөх хувилбар руу буцлаа: {s.get('from')} → {v}" if back else f"TED шинэчлэгдлээ: {s.get('from')} → {v}"), who="Та")
+    await voice.speak(_L(f"Шинэчлэлт дууслаа. Одоо {v} хувилбар ажиллаж байна.", f"Update complete, {address()}. I am now version {v}.")
+                      if not back else _L(f"Өмнөх {v} хувилбар руу буцлаа.", f"I am back on version {v}, {address()}."), path=DATA / "say.mp3")
 
 
 async def _background_loop():
@@ -354,6 +374,7 @@ def state():
         "app_notif": source_enabled("app_notifications"),
         "avatar": _avatar_meta(),
         "voice_ok": bool(gemini_key()) or _offline_voice(),
+        "update": {"version": updater.version(), "available": updater.LAST.get("available")},
     }
 
 
@@ -929,6 +950,54 @@ def system_action(action: str):
     else:
         raise HTTPException(404)
     return {"ok": True}
+
+
+# ======================= Шинэчлэлт =======================
+_update_task = None
+
+
+@app.get("/api/update")
+def update_get():
+    return updater.summary()
+
+
+@app.post("/api/update/check")
+async def update_check():
+    await _awrap(asyncio.to_thread(updater.check))
+    return updater.summary()
+
+
+@app.post("/api/update/{mode}")
+async def update_run(mode: str):
+    """apply — шинэчлэх, rollback — өмнөх хувилбар руу буцах. Явцыг GET /api/update-ээс харна."""
+    global _update_task
+    prep = {"apply": updater.prepare, "rollback": updater.prepare_rollback}.get(mode)
+    if not prep:
+        raise HTTPException(404)
+    if DEMO:
+        raise HTTPException(400, "Please leave demo mode first.")
+    if updater.busy() or (_update_task and not _update_task.done()):
+        raise HTTPException(400, "An update is already running.")
+    updater._say("downloading" if mode == "apply" else "testing")      # самбар хуучин төлөвийг уншихаас сэргийлнэ
+    _update_task = asyncio.create_task(_run_update(prep))
+    return {"ok": True}
+
+
+async def _run_update(prep):
+    try:
+        job = await asyncio.to_thread(prep)
+        if not job:
+            return
+        # Мэйл шалгаж, зөөж байгаа мөчид таслахгүй: мөчлөг дуусахыг хүлээж, шинэ мөчлөг эхлүүлэхгүй
+        async with engine._cycle_lock:
+            p = await asyncio.to_thread(updater.launch, job, CFG["server"]["port"])
+            while p.poll() is None:              # энд ихэвчлэн TED зогсоно; "No" дарсан бол helper өөрөө дуусна
+                await asyncio.sleep(.5)
+            if updater.busy():
+                raise RuntimeError("the installer stopped unexpectedly")
+    except Exception as e:
+        log.warning("Шинэчлэлт: %s", e)
+        updater.fail(e)
 
 
 @app.get("/api/audio")
