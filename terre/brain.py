@@ -479,6 +479,9 @@ def plan_command(text, commands, metrics, context):
 - Англи нь зөв, ойлгомжтой бол хоёулаа "". Товч тушаал ("check mail"), том жижиг үсэг, цэг таслал, хүний нэр алдаа БИШ.
 {"- Энэ бичвэрийг компьютер дуунаас буулгасан: буруу сонссон байж болох үгийг эзний алдаа гэж бүү тоо." if context.get("voice") else ""}
 """) if context.get("coach") else ""
+    pc_rule = """- КОМПЬЮТЕРИЙГ удирдах тушаал (программ, вэбсайт, хавтас нээх/хаах, цонх, дуу, дэлгэц, гар, хулгана, идэвхтэй цонхонд бичих, интернэтээс хайх,
+  унтраах, түгжих), мөн сануулга, таймер, сэрүүлэг: {"type":"pc"}. Өөр юу ч бүү бич — тусдаа хэсэг хариуцна.
+""" if context.get("pc") else ""
     prompt = f"""Чи бол TED — сургалтын менежерийн туслах. Тэр чамаар дамжуулан School Manager програмаа удирдаж,
 мэйл шалгаж, Google Calendar-т (Meet) уулзалт товлож, Google Drive-тай ажилладаг. Тушаалыг уншаад ЗӨВХӨН JSON буцаа.
 Тушаал англи эсвэл монгол хэлээр ирж болно (эзэн англи хэлээ сайжруулж байгаа). Англи тушаалыг ч мөн адил ойлгож,
@@ -516,6 +519,8 @@ School Manager-ийн одоогийн тоонууд: {json.dumps(metrics, ensu
   * choices байгаа бол тэдгээрийн нэгийг яг бич. "маргааш", "өчигдөр" гэвэл огноог YYYY-MM-DD болго.
   * Олдоогүй талбарыг "" үлдээ. Зохиож бүү бич.
 - Асуулт бол (хэдэн багш өвчтэй гэх мэт) тоонуудаас товч хариул: {{"type":"answer","say":"..."}}
+{pc_rule}- Ерөнхий мэдлэгийн асуулт, тооцоо, орчуулга, зөвлөгөө бол өөрөө товч (1–3 өгүүлбэр) хариул: {{"type":"answer","say":"..."}}. Цаг агаар, ханш, мэдээ
+  мэт одоогийн мэдээлэл хэрэгтэй бол мэдэхгүйгээ шударгаар хэлээд интернэтээс хайхыг санал болго. Таамгаар бүү зохио.
 - Таарах тушаал байхгүй бол: {{"type":"answer","say":"чадахгүйгээ хэлээд ойролцоо тушаал санал болго"}}
 
 Тушаал: {text}"""
@@ -523,6 +528,49 @@ School Manager-ийн одоогийн тоонууд: {json.dumps(metrics, ensu
     if r.get("type") == "macro" and r.get("macro") not in [c["name"] for c in commands]:
         return {"type": "answer", "say": L("Тохирох тушаал олдсонгүй.", "I couldn't find a matching command.")}
     return r
+
+
+def plan_pc(text, said, coach=False, voice=False):
+    """Компьютер удирдах чөлөөт тушаал → алхмууд. Мэйл, баримтын агуулга энд ХЭЗЭЭ Ч орохгүй: зөвхөн эзний хэлсэн үг
+    (гаднын бичвэр компьютер удирдуулах боломжгүй байх ёстой). Буцаасан алхмыг pc.check_steps дахин шалгана."""
+    if not gemini_key():
+        return None
+    from .config import now
+    n = now()
+    prev = "\nWhat the owner said just before (oldest first):\n" + "\n".join(said[-5:]) + "\n" if said else ""
+    better = ("""
+Also return "better" and "tip" (the owner is learning English). If the command is Mongolian: "better" = the most natural way to say it in English.
+If it is English with a REAL grammar or word mistake: "better" = the natural sentence, "tip" = why, in simple English, under 14 words. Otherwise both "".
+""" + ("The text came from speech recognition: a misheard word is not the owner's mistake.\n" if voice else "")) if coach else ""
+    prompt = f"""You are TED. You control a Windows computer for its owner. Turn the command into steps. The command is in English or Mongolian{", from speech recognition, so some words may be misheard (“in rome” = “open chrome”)" if voice else ""}.
+Return ONLY JSON: {{"steps":[...],"say":"one short sentence about what you will do, in {"English" if EN() else "Mongolian"}","better":"","tip":""}}
+Now: {n:%Y-%m-%d %H:%M} ({n:%A}).
+
+Steps (use only these):
+{{"do":"open","what":"name of a program, website, folder or settings page"}}   {{"do":"close","what":"name, or empty for the active window, or * for all"}}
+{{"do":"switch","what":"name of a program or window, or empty for the next window"}}   {{"do":"window","how":"minimize|maximize|restore|left|right|desktop","what":"optional name"}}
+{{"do":"type","text":"text to write in the active window"}}   {{"do":"keys","combo":"ctrl+s","times":1}}   {{"do":"click","name":"visible text of the button, link or menu","times":1,"button":"left|right"}}
+{{"do":"scroll","dir":"up|down","amount":8}}   {{"do":"search","q":"words","where":"google|youtube|wikipedia|maps|images|drive"}}
+{{"do":"volume","to":40}} or {{"do":"volume","by":-10}}   {{"do":"mute","on":true}}   {{"do":"brightness","to":60}} or {{"do":"brightness","by":20}}
+{{"do":"media","key":"play pause|next track|previous track"}}   {{"do":"screenshot"}}   {{"do":"dictate"}}
+{{"do":"power","how":"lock|sleep|shutdown|restart|sign out|cancel"}}   {{"do":"tell","what":"time|date|battery"}}
+{{"do":"remind","text":"what to do","at":"YYYY-MM-DDTHH:MM:SS","kind":"reminder|timer|alarm"}}   {{"do":"reminders","op":"list|cancel"}}
+
+Rules:
+- Return {{"steps":[]}} if the command is NOT about controlling this computer, a reminder or a timer. These are NOT computer control: teachers' attendance, timesheets,
+  closing or opening a month, plans, school reports, checking or answering mail, calendar meetings, finding a document or asking what a document says, general questions.
+- type.text: what the owner wants to appear, in the language they used, with correct capital letters and punctuation. If they ask you to compose something
+  (“write a short thank-you note to parents in Word”), write the whole text yourself, but never invent names, dates or numbers: leave [ ] there.
+- After opening a program for writing, a new document may be needed: Word → keys "ctrl+n" (or "enter" on the start screen is not needed), Notepad → nothing.
+- Do only what was asked. Never add a step that sends, pays, buys, deletes, or saves unless the owner said it. Never invent a web address: use the site's name or "search".
+- "at 3" for a reminder means the next working-hours time (15:00). At most 8 steps.
+{prev}{better}
+Command: {text}"""
+    try:
+        r = json.loads(_gen(_model(), prompt, response_mime_type="application/json", temperature=0.1).text)
+        return r if isinstance(r, dict) else None
+    except json.JSONDecodeError:
+        return None
 
 
 def transcribe(audio_bytes, mime="audio/wav", mode=""):
@@ -543,11 +591,15 @@ def transcribe(audio_bytes, mime="audio/wav", mode=""):
         prompt = (f"Хүн TED гэдэг компьютерийн туслахтайгаа ярилцаж байна. Туслахын сүүлд хэлсэн нь: «{last[5:300]}». Энэ бичлэг нь түүний "
                   "үргэлжлэл: хариулт (ганц үг, нэр, цаг ч байж болно), засвар эсвэл шинэ тушаал. ҮГЧЛЭН, ярьсан хэлээр нь буулга, бүү орчуул. "
                   "Харин өөр хүнтэй ярьж буй яриа, утас, ТВ, чимээ бол ЗӨВХӨН «-» гэж буцаа. Зөвхөн буулгасан текстийг буцаа.")
+    if mode == "dictate":
+        prompt = ("A person is dictating text for a document. Write down exactly what is said, in the language spoken (Mongolian in Cyrillic, or English). "
+                  "Add normal punctuation and capital letters. Do not translate, answer, or add anything. If there is no speech, answer only “-”.")
     if mode == "practice":
         prompt = ("A learner of English says one sentence. Write down exactly the words you hear, in English. Do not correct mistakes, "
                   "do not add anything. If there is no speech, answer only “-”.")
     try:
-        resp = _gen(_fast(), [prompt, part], temperature=0)
+        # Хэлснийг бичихэд үг бүр чухал тул илүү чадалтай загвар; тушаал танихад хямд нь хангалттай
+        resp = _gen(_model() if mode == "dictate" else _fast(), [prompt, part], temperature=0)
         t = (resp.text or "").strip().strip('"«»').strip()
         return "" if t in ("-", "—", "–") else t
     except Exception as e:

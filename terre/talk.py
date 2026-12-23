@@ -67,6 +67,10 @@ def ask(plan):
     _pending.update(plan=plan, ts=time.time())
 
 
+def has_pending():
+    return bool(_pending) and time.time() - _pending["ts"] < 90
+
+
 def take_pending():
     p = dict(_pending)
     _pending.clear()
@@ -75,14 +79,30 @@ def take_pending():
 
 def plan(text, via="text"):
     """Текст → юу хийхийг ойлгох (өмнөх яриатай нь), файл/ажлын хариуг угсрах, англи засвар. Самбар, дуу, Telegram бүгд үүнийг дуудна."""
-    from . import agenda, brain, coach, engine, search
-    p = brain.plan_command(text, engine.commands(), engine.STATE.get("metrics") or [],
-                           {**engine.command_context(), "history": history(), "coach": coach.enabled(), "voice": via == "voice"})
+    from . import agenda, brain, coach, engine, pc, search
+    text = re.sub(r"^(?:hey[\s,]+)?ted[\s,.!]+(?=\S)", "", text.strip(), flags=re.I)
+    said = [h.split(": ", 1)[1] for h in history() if h.startswith("Эзэн: ")]
+    # 1) Компьютер удирдах энгийн тушаал: энд шууд, Gemini-гүй. 2) Тийм маягийн чөлөөт тушаал: жижиг plan_pc. 3) Бусад нь ерөнхий төлөвлөгч
+    p = pc.plan_local(text, via)
+    if p:
+        if p.get("steps") and coach.language(text) == "mn":
+            p["better"] = pc.describe(p["steps"], en=True) + "."
+    elif pc.enabled() and brain.gemini_key() and pc.looks_like(text):
+        p = pc.plan_ai(text, via, said, coach.enabled())
+    if not p:
+        p = brain.plan_command(text, engine.commands(), engine.STATE.get("metrics") or [],
+                               {**engine.command_context(), "history": history(), "coach": coach.enabled(), "voice": via == "voice", "pc": True})
+        if p.get("type") == "pc":
+            fix = {k: p.get(k, "") for k in ("better", "tip")}
+            p = pc.plan_ai(text, via, said) or {"type": "answer", "say": brain.L("Компьютер дээр юу хийхийг ойлгосонгүй. Өөрөөр хэлж үзнэ үү.",
+                                                                                 "I'm not sure what to do on the computer. Please say it another way.")}
+            p.update(fix)
     fix = coach.record(text, p.pop("better", ""), p.pop("tip", ""), via)
     if p.get("type") == "files":
         q = p.get("query") or text
         r = search.ask(q)
         p = {"type": "files", "query": q, "say": r["answer"], "sources": r["sources"]}
+        pc.LAST_FILES[:] = [s["path"] for s in r["sources"]]            # “open the first one”
     elif p.get("type") == "agenda":
         p = agenda.answer(p.get("when") == "week")
     if fix:
@@ -92,6 +112,8 @@ def plan(text, via="text"):
     if p.get("type") == "macro":
         shown = ", ".join(f"{k}={v}" for k, v in (p.get("params") or {}).items() if v)
         extra = f" [САНАЛ БОЛГОСОН, хараахан хийгээгүй: {p.get('macro')} ({shown})]"
+    elif p.get("type") == "pc":
+        extra = f" [КОМПЬЮТЕР: {pc.describe(p['steps'], en=False)}]"
     elif p.get("sources"):
         extra = " [файлууд: " + "; ".join(s["name"] for s in p["sources"][:5]) + "]"
     add("TED", (p.get("say") or "") + extra)

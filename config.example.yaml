@@ -112,6 +112,9 @@ desktop:
   toasts: true                    # Windows мэдэгдэл
   tray: true
 
+pc:                            # Компьютерийг дуугаар удирдах: “open Word”, “volume 40”, “click Save”… (README 3.15)
+  enabled: true                # Систем → Quick settings дотор асааж, унтраана
+
 tasks:
   follow_up: true              # TED-ээр илгээсэн хариунд хариу ирэхгүй бол сануулах
   follow_up_days: 3

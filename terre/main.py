@@ -153,7 +153,10 @@ async def lifespan(app):
         from .connectors import notifications
         notifications.start()       # Viber/Discord/Messenger-ийн мэдэгдлийг 15 сек тутам санах ойд авна
     tasks_ = [asyncio.create_task(_startup_sequence()), asyncio.create_task(_background_loop()),
-              asyncio.create_task(engine.scheduler_loop()), asyncio.create_task(_watchdog())]
+              asyncio.create_task(engine.scheduler_loop()), asyncio.create_task(_watchdog()), asyncio.create_task(engine.reminder_loop())]
+    from . import winctl
+    if winctl.IS_WIN:
+        tasks_.append(asyncio.create_task(asyncio.to_thread(winctl.apps)))      # программын жагсаалтыг урьдчилан бэлдэнэ
     yield
     for t in tasks_:
         t.cancel()
@@ -377,10 +380,16 @@ def state():
         "app_notif": source_enabled("app_notifications"),
         "switches": _switches(),
         "coach": _coach_badge(),
+        "pc": _pc_state(),
         "avatar": _avatar_meta(),
         "voice_ok": bool(gemini_key()) or _offline_voice(),
         "update": {"version": updater.version(), "available": updater.LAST.get("available")},
     }
+
+
+def _pc_state():
+    from . import pc
+    return pc.summary()
 
 
 def _coach_badge():
@@ -430,7 +439,8 @@ def _commands_for_ui():
 def speaking():
     from . import wake
     vp = engine.STATE.get("voice_plan")
-    return {"on": voice.SPEAKING["on"], "wake": wake.STATE["status"], "voice_plan_ts": vp["ts"] if vp else 0}
+    return {"on": voice.SPEAKING["on"], "wake": wake.STATE["status"], "voice_plan_ts": vp["ts"] if vp else 0,
+            "rang": engine.STATE.get("rang")}
 
 
 @app.post("/api/wake/pause")
@@ -554,9 +564,58 @@ async def _plan(text, via="text"):
     return await asyncio.to_thread(talk.plan, text, via)
 
 
+async def _run_pc(steps):
+    """Компьютер удирдах алхмуудыг гүйцэтгэж, үр дүнг ярианд бичнэ."""
+    from . import pc, talk
+    r = await asyncio.to_thread(pc.run, steps)
+    talk.add("TED", f"[{'ХИЙСЭН' if r['ok'] else 'БҮТСЭНГҮЙ'}: {pc.describe(steps, en=False)}] {r['say']}")
+    return r
+
+
+async def _plan_and_do(text, via="text"):
+    """Самбар, жижиг цонх: компьютерийн тушаалыг тэр дор нь хийнэ. “Yes” хэрэгтэй бол зөвхөн id буцаана (алхмыг браузерт өгөхгүй)."""
+    from . import pc, talk
+    if pc._waiting and (talk.is_yes(text) or talk.is_no(text)):       # “Shut down?” гэсний дараа “yes” гэж бичсэн
+        return {"type": "answer", **await pc_answer(next(reversed(pc._waiting)), "yes" if talk.is_yes(text) else "no")}
+    p = await _plan(text, via)
+    if p.get("type") != "pc":
+        return p
+    if p["confirm"]:
+        return {"type": "pc", "id": pc.hold(p["steps"]), "say": p["say"], "confirm": True, "coach": p.get("coach")}
+    r = await _run_pc(p["steps"])
+    if r["mode"] in ("dictate", "control"):            # самбарын микрофоноор бус, “Hey Ted”-ээр ажилладаг горим
+        r["say"] = _L("Үүнийг “Хэй Тэд” гэж дуудаад хэлээрэй.", "Please say “Hey Ted” first, then “keep listening” or “start dictation”.")
+    return {"type": "answer", "say": r["say"] or pc.describe(p["steps"]) + " ✓", "ok": r["ok"], "quiet": r["quiet"], "coach": p.get("coach")}
+
+
 @app.post("/api/command")
 async def command(b: CommandBody):
-    return await _awrap(_plan(b.text))
+    return await _awrap(_plan_and_do(b.text))
+
+
+@app.get("/api/pc")
+def pc_get():
+    from . import pc
+    return pc.summary()
+
+
+@app.post("/api/pc/{pid}/{answer}")
+async def pc_answer(pid: str, answer: str):
+    from . import pc
+    steps = pc.take(pid)
+    if answer != "yes":
+        return {"ok": True, "say": _L("За, болилоо.", "Okay, I won't do it.")}
+    if not steps:
+        raise HTTPException(410, _L("Хугацаа нь өнгөрсөн. Дахин хэлнэ үү.", "This has expired. Please tell me again."))
+    r = await _run_pc(steps)
+    return {**r, "say": r["say"] or pc.describe(steps) + " ✓"}
+
+
+@app.post("/api/reminders/{rid}/cancel")
+def reminder_cancel(rid: int):
+    from . import reminders
+    reminders.set_status(rid, "off")
+    return {"ok": True}
 
 
 @app.post("/api/voice")
@@ -571,7 +630,7 @@ async def voice_command(request: Request):
     if not text:
         return {"text": "", "plan": {"type": "answer", "say": _L("Сонсогдсонгүй. Дахин оролдоно уу.", "Sorry, I didn't catch that. Please try again.")}}
     journal.add("voice", f"Дуут тушаал: «{text}»", who="Та")
-    return {"text": text, "plan": await _awrap(_plan(text, "voice"))}
+    return {"text": text, "plan": await _awrap(_plan_and_do(text, "voice"))}
 
 
 async def _transcribe(audio, mime="audio/wav", short=False):
@@ -583,7 +642,12 @@ async def _transcribe(audio, mime="audio/wav", short=False):
         if conf >= .8 and (talk.is_yes(text) or talk.is_no(text)):
             return text
     if "wav" in (mime or "") and stt.enabled():
+        text = (await asyncio.to_thread(stt.command, audio))[0]          # компьютер удирдах мэддэг тушаал
+        if text:
+            return text
         text, conf = await asyncio.to_thread(stt.transcribe, audio)
+        if text and gemini_key() and re.match(r"(?:(?:hey )?ted )?(?:please )?(?:type|write)\b", text):
+            text = await asyncio.to_thread(brain.transcribe, audio, mime, "followup") or text      # бичих текстэд үг бүр, цэг таслал чухал
         if text:
             log.info("Offline англи таних (%.2f): %s", conf, text)
             return text
@@ -618,17 +682,71 @@ async def _run_by_voice(cmd, params):
 _unanswered = {"on": False}
 
 
-async def _wake_command(wav, followup=False):
+async def _do_pc(text, plan):
+    """Дуугаар: компьютерийн тушаалыг хийнэ. Бүтсэн энгийн үйлдэлд ярихгүй, зөвхөн богино дохио. → wake.py-д өгөх горим."""
+    from . import pc, wake
+    r = await _run_pc(plan["steps"])
+    if r["mode"] == "dictate":
+        try:
+            title = await asyncio.to_thread(pc.writable_title)
+            r["say"] = _L("Бичиж байна. Дуусахдаа “stop dictation” гэж хэлээрэй.", "Go ahead, I'm writing. Say “stop dictation” when you finish.")
+            log.info("Хэлснийг бичих: %s", title)
+        except pc.PcError as e:
+            r.update(say=str(e), mode="")
+    elif r["mode"] == "control":
+        r["say"] = _L("Сонсож байна. Дуусахдаа “stop listening” гэж хэлээрэй.", "I'm listening. Just give me commands. Say “stop listening” when you finish.")
+    elif r["mode"] == "stop":
+        r["say"] = _L("За.", "Okay.")
+    _show_voice(text, {"type": "answer", "say": r["say"] or pc.describe(plan["steps"]) + " ✓", **({"coach": plan["coach"]} if plan.get("coach") else {})})
+    if r["say"]:
+        await _say(r["say"])
+    else:
+        await asyncio.to_thread(wake._beep, 1760, 70)
+    return r["mode"] or True
+
+
+DICTATE_STOP = re.compile(r"(?:please )?(?:stop|end|finish)(?: the)? (?:dictation|dictating|writing)|that(?:'s| is) all|(?:бичихээ |одоо )?(?:боль|зогс|болно|дууслаа|боллоо)\w*", re.I)
+DICTATE_LINE = re.compile(r"new (line|paragraph)|шинэ (мөр|догол мөр)", re.I)
+
+
+async def _dictate_chunk(wav):
+    """Хэлснийг бичих горимын нэг хэсэг → идэвхтэй цонхонд. True = үргэлжлүүлнэ."""
+    from . import pc, stt
+    text = (await asyncio.to_thread(stt.command, wav))[0]
+    if text in ("start dictation", "stop dictating", "stop dictation"):      # энэ горимд “start”, “stop” хоёр ойролцоо сонсогддог
+        text = "stop dictation"
+    if text not in ("stop dictation", "stop listening", "new line"):
+        text = (await asyncio.to_thread(brain.transcribe, wav, "audio/wav", "dictate") if gemini_key()
+                else (await asyncio.to_thread(stt.transcribe, wav, True))[0])
+    bare = re.sub(r"[\s.!?…,]+$", "", text or "").replace("’", "'")
+    if not bare:
+        return True
+    if bare == "stop listening" or DICTATE_STOP.fullmatch(bare):
+        await _say(_L("За, болилоо.", "Okay, done."))
+        return False
+    m = DICTATE_LINE.fullmatch(bare)
+    try:
+        await asyncio.to_thread(pc.type_into_active, ("\n\n" if (m[1] or "").lower() == "paragraph" or m[2] == "догол мөр" else "\n") if m else text.strip() + " ")
+    except pc.PcError as e:
+        await _say(str(e))
+        return False
+    return True
+
+
+async def _wake_command(wav, followup=False, heard=""):
     """«Хэй Тэд» гэж дуудсаны дараах тушаал: текст болгох → ойлгох → (бүрэн бол) биелүүлэх → дуугаар хариулах.
-    True буцаавал wake.py хэдэн секунд үргэлжлүүлэн сонсоно ("Hey Ted" гэж дахин хэлэхгүй). wav=None: үргэлжлэл ирсэнгүй."""
-    from . import i18n, talk, wake
+    True буцаавал wake.py хэдэн секунд үргэлжлүүлэн сонсоно ("Hey Ted" гэж дахин хэлэхгүй). wav=None: үргэлжлэл ирсэнгүй.
+    "control" | "dictate" | "stop" бол горим солино. heard: компьютер дээр аль хэдийн таньсан тушаал (дахин танихгүй)."""
+    from . import i18n, pc, talk, wake
     if wav is None:
         if _unanswered["on"]:              # TED асуулт асуугаад хариу аваагүй — маягтыг самбар дээр нээж өгнө
             _unanswered["on"] = False
             talk.take_pending()
             await asyncio.to_thread(_open_dashboard)
         return False
-    text = await _transcribe(wav, "audio/wav", short=followup)
+    if followup == "dictate":
+        return await _dictate_chunk(wav)
+    text = heard or await _transcribe(wav, "audio/wav", short=followup)
     if not text:
         return False       # тушаал биш (өөр хүнтэй ярьж буй яриа г.м.) — юу ч бичихгүй, хэлэхгүй
     wake.STATE["heard"] = ""
@@ -640,7 +758,11 @@ async def _wake_command(wav, followup=False):
         _show_voice(text, {"type": "answer", "say": say})
         await _say(say)
         return True
-    if pending and talk.is_yes(text) and pending["macro"] in commands:
+    if pending and pending.get("pc"):
+        pc._waiting.clear()                # самбар дээрх “Yes” товчоор хоёр дахь удаагаа хийгдэхгүй
+    if pending and talk.is_yes(text) and pending.get("pc"):
+        return await _do_pc(text, {"steps": pending["pc"]})
+    if pending and talk.is_yes(text) and pending.get("macro") in commands:
         say = await _run_by_voice(commands[pending["macro"]], pending["params"])
         _show_voice(text, {"type": "answer", "say": say})
         await _say(say)
@@ -652,6 +774,14 @@ async def _wake_command(wav, followup=False):
         await _say(_L("Ойлгож чадсангүй.", "Sorry, I didn't understand."))
         return False
     say = plan.get("say") or ""
+    auto = (CFG.get("voice") or {}).get("wake", {}).get("auto_run", True)
+    if plan.get("type") == "pc":
+        if not plan["confirm"] and auto:
+            return await _do_pc(text, plan)
+        _show_voice(text, {"type": "pc", "id": pc.hold(plan["steps"]), "say": say, "confirm": True})
+        talk.ask({"pc": plan["steps"]})
+        await _say(say if say.endswith("?") else _L(f"{say} Хийх үү?", f"{say} Shall I do it?"))
+        return True
     if plan.get("type") != "macro":
         _show_voice(text, plan)
         await _say(say)
@@ -659,7 +789,6 @@ async def _wake_command(wav, followup=False):
     cmd = commands.get(plan.get("macro"))
     params = {k: v for k, v in (plan.get("params") or {}).items() if str(v).strip()}
     missing = [p["label"] for p in (cmd or {}).get("params", []) if not p.get("optional") and p["name"] not in params]
-    auto = (CFG.get("voice") or {}).get("wake", {}).get("auto_run", True)
     name = i18n.t(i18n.NAMES, plan.get("macro") or "")
     ready = cmd and not missing and auto and not cmd.get("confirm")
     if ready and not cmd.get("ask"):
@@ -1040,15 +1169,15 @@ def settings_demo(b: dict):
 
 # ---- Самбарын унтраалга: config.yaml-ыг гараар засах шаардлагагүй ----
 SWITCHES = {"auto_read": ["auto_actions"], "chats": ["sources", "app_notifications", "enabled"],
-            "followup": ["voice", "wake", "followup"], "coach": ["coach", "enabled"]}
+            "followup": ["voice", "wake", "followup"], "coach": ["coach", "enabled"], "pc": ["pc", "enabled"]}
 SWITCH_MN = {"auto_read": "Чухал биш мэйлийг өөрөө уншсан болгох", "chats": "Viber, Messenger, Discord мэдэгдэл",
-             "followup": "Хариулсны дараа үргэлжлүүлэн сонсох", "coach": "English coach"}
+             "followup": "Хариулсны дараа үргэлжлүүлэн сонсох", "coach": "English coach", "pc": "Компьютер удирдах"}
 
 
 def _switches():
-    from . import coach
+    from . import coach, pc
     return {"auto_read": bool(CFG.get("auto_actions")), "chats": source_enabled("app_notifications"),
-            "followup": _followup() > 0, "coach": coach.enabled()}
+            "followup": _followup() > 0, "coach": coach.enabled(), "pc": pc.enabled()}
 
 
 @app.post("/api/settings/switch")

@@ -38,5 +38,10 @@ def tasks_due(items):
     _tg("push_tasks", items)
 
 
+def reminder(title, text):
+    _toast(title, text)
+    _tg("send", f"⏰ {text}")
+
+
 def info(title, body, path="/"):
     _toast(title, body, path)

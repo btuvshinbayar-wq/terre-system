@@ -160,6 +160,10 @@ def _handle_text(text):
     plan = talk.plan(t, "telegram")
     fix = plan.get("coach")
     tail = f"\n\n✎ {'Better' if fix['lang'] == 'en' else 'In English'}: “{fix['better']}”" + (f"\n{fix['tip']}" if fix["tip"] else "") if fix else ""
+    if plan.get("type") == "pc":                       # утаснаас: түгжих, сануулга, цаг (pc.as_plan бусдыг нь татгалзсан)
+        from . import pc
+        r = pc.run(plan["steps"])
+        return send((r["say"] or pc.describe(plan["steps"]) + " ✓") + tail)
     if plan.get("type") == "agenda":
         return send(plan["say"] + "".join(f"\n\n{s['title']}:\n" + "\n".join(f"• {i['text']}" for i in s["items"][:8]) for s in plan["sections"]) + tail)
     if plan.get("type") == "macro":

@@ -45,6 +45,12 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
   `coach.py` + `phrases.json` English coach (засвар нь `plan_command`-ын `better`/`tip`-ээр ирнэ, тусдаа Gemini дуудлага хийхгүй)
 - Дуугаар: `"confirm": True` тушаал (бусдад хүрдэг) хэзээ ч дуугаар ажиллахгүй; `"ask": True` тушаал "yes"-ийг хүлээнэ. "Hey Ted"-ээс
   өмнө сонсохгүй байх нь эзний хатуу шаардлага — үргэлжлүүлэн сонсох нь зөвхөн TED хариулсны дараах 6 секунд
+- **Компьютер удирдах:** `pc.py` (тушаал ойлгох, аюулгүйн дүрэм, гүйцэтгэх) + `winctl.py` (Windows-ийн доод давхарга, зөвхөн ctypes) + `reminders.py`.
+  Дараалал: `pc.parse` (эндээ, Gemini-гүй) → `pc.looks_like` бол `brain.plan_pc` → ерөнхий `plan_command` (`{"type":"pc"}`). `plan_pc`-ийн prompt-д
+  мэйл, файлын агуулга ХЭЗЭЭ Ч бүү оруул (гаднын бичвэр компьютер удирдаж болохгүй); алхам бүр `check_steps`-ээр шүүгдэнэ. Мэйл/чатын Send, Enter,
+  файл устгах, командын цонх, нууц үгийн талбар — хориотой; `risky()` нь “yes” хүлээнэ; Telegram-аас зөвхөн түгжих, сануулга.
+  Дуу: `stt.command` бүтэн бичлэг `pc.phrases()`-тэй яг таарахыг шаардана — шинэ энгийн тушаал нэмбэл `_SIMPLE`-д, жишээг `web/index.html` `VC`-д нэм.
+  “Keep listening” (`wake._control`) зөвхөн эзэн хэлэхэд асна, зөвхөн offline загвар сонсоно, 2 минут чимээгүй бол унтарна
 - `i18n.py` самбарын англи шошго (дотоод нэр монголоор), `stt.py` англи тушаалыг offline (Vosk) таних, `web/quick.html` товчлолын жижиг цонх
 - Суулгасан хувилбарт тохиргоо, өгөгдөл `%APPDATA%\Terre System\` (`installed.flag` байгаа үед)
 
@@ -53,5 +59,6 @@ TED өөрөө эзэнд **англиар** мэдээлнэ (`language: en` �
 - Тест: `python -m pytest -q tests` — өөрчлөлт бүрийн өмнө, дараа. `test_imap_live.py` нь localhost:9993 дээр Gmail шиг хавтастай
   IMAP сервер (Dovecot) байвал л ажиллана, үгүй бол алгасна. `test_updater.py` жинхэнэ процессоор ≈45 сек; Windows Python-оор
   (Wine) бас ажиллана — `TED_TEST_HOME`-д `python\pythonw.exe`-тэй хавтас өгнө
+- `test_windows_live.py` жинхэнэ Notepad удирддаг: зөвхөн Windows Python + `TED_TEST_GUI=1` (Wine + Xvfb дээр ажиллуулна, эзний компьютер дээр БҮҮ)
 - Шалгалт: `python -m py_compile terre/*.py terre/connectors/*.py`, демо горимоор сервер асааж самбарыг браузераар шалгах
 - Дэлгэрэнгүй: `docs/PROJECT.md`

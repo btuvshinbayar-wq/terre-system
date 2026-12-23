@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-23",
+    "en": [
+      "Control your computer by voice: open and close programs and websites, move windows, click, scroll, type, change the volume, search the web.",
+      "Say “start dictation” and TED writes what you say in the open window, in English or Mongolian.",
+      "Say “keep listening” to give many commands without “Hey Ted”. Say “stop listening” to finish.",
+      "Reminders and timers: “remind me at three to call the ministry”, “set a timer for ten minutes”.",
+      "TED never sends mail or messages and never deletes files. Before it shuts down the computer, it waits for your “yes”.",
+      "You can see all the examples in Work → Control this computer by voice."
+    ],
+    "mn": [
+      "Компьютерээ дуугаар удирдана: программ, сайт нээж хаах, цонх зөөх, дарах, гүйлгэх, бичих, дуу тохируулах, интернэтээс хайх.",
+      "“Start dictation” гэвэл хэлснийг тань нээлттэй цонхонд бичнэ. Англиар, монголоор хоёулаа болно.",
+      "“Keep listening” гэвэл тушаал бүрийн өмнө “Hey Ted” хэлэхгүй. “Stop listening” гэвэл дуусна.",
+      "Сануулга, таймер: “20 минутын дараа хуралтай гэж сануул”, “10 минутын таймер тавь”.",
+      "TED мэйл, мессеж илгээхгүй, файл устгахгүй. Компьютер унтраахын өмнө “yes” гэхийг тань хүлээнэ.",
+      "Бүх жишээ Ажил (Work) таб → Control this computer by voice хэсэгт бий."
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-23",
     "en": [

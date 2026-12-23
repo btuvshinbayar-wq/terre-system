@@ -724,6 +724,39 @@ async def _check_update():
                     f"Version {r['latest']}. Open System → Update TED." if EN() else f"{r['latest']} хувилбар. Систем → Update TED.", "/#system")
 
 
+async def reminder_loop():
+    """Сануулга, таймер: 2 секунд тутам шалгаж, цаг нь болмогц дуугаар + мэдэгдлээр хэлнэ."""
+    from . import reminders
+    await asyncio.sleep(12)                  # асмагц алгассан сануулгыг өглөөний мэндчилгээтэй зэрэг хэлэхгүй
+    while True:
+        try:
+            for r in reminders.due():
+                await ring(r)
+        except Exception:
+            log.exception("Сануулга алдаа")
+        await asyncio.sleep(2)
+
+
+async def ring(r):
+    from . import reminders
+    text = reminders.say(r)
+    notify.reminder({"timer": "Timer", "alarm": "Alarm"}.get(r["kind"], "Reminder") if reminders.EN() else "Сануулга", text)
+    STATE["rang"] = {"id": r["id"], "text": text, "ts": time.time()}
+    for _ in range(40):                      # TED өөрөө ярьж байвал дуустал нь
+        if not voice.SPEAKING["on"]:
+            break
+        await asyncio.sleep(.5)
+    for _ in range(3 if r["kind"] != "reminder" else 1):
+        await asyncio.to_thread(wake_beep)
+    await voice.speak(text, path=voice.DATA / "remind.mp3")
+
+
+def wake_beep():
+    from . import wake
+    wake._beep(1400, 160)
+    wake._beep(1800, 160)
+
+
 async def scheduler_loop():
     """Хуваарьт ажлууд: өдрийн тайлан, даалгаврын сануулга, School Manager-ийн тушаалууд."""
     from . import dayreport

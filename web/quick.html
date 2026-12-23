@@ -87,6 +87,11 @@ function show(plan, heard, voice){
     return;
   }
   out.insertAdjacentHTML("beforeend", `<div class="ans"></div>`); typeInto(out.lastChild, plan.say);
+  if(plan.type === "pc"){
+    out.insertAdjacentHTML("beforeend", `<div class="acts" style="margin-top:12px"><button class="pri" data-a="yes">Yes, do it</button><button data-a="no">No</button></div>`);
+    out.lastChild.onclick = async e => { const a = e.target.dataset.a; if(!a) return;
+      const r = await fetch(`/api/pc/${plan.id}/${a}`, {method: "POST"}), d = await r.json(); out.innerHTML = `<div class="ans">${esc(r.ok ? d.say : d.detail)}</div>`; };
+  }
   if(plan.coach) out.insertAdjacentHTML("beforeend", `<div class="src" style="margin-top:8px;color:#ffe0a6">${plan.coach.lang === "mn" ? "In English" : "Better"}: “${esc(plan.coach.better)}”${plan.coach.tip ? `<div class="state">${esc(plan.coach.tip)}</div>` : ""}</div>`);
   if(plan.sections) out.insertAdjacentHTML("beforeend", plan.sections.map(s => `<div class="src" style="margin-top:8px"><b>${esc(s.title)} · ${s.items.length}</b>${s.items.slice(0,4).map(i => `<div class="state">${esc(i.text)}</div>`).join("")}</div>`).join(""));
   if(plan.sources) out.insertAdjacentHTML("beforeend", plan.sources.slice(0,5).map(s => `<div class="src">📄 <a data-open="${esc(s.path)}">${esc(s.name)}</a> <span class="state">${esc(s.folder)}</span></div>`).join(""));

@@ -14,7 +14,7 @@ _db.execute("""CREATE TABLE IF NOT EXISTS activity(
 _db.commit()
 
 ICONS = {"mail": "✉", "archive": "🗄", "file": "🗂", "folder": "📁", "sm": "⚙", "task": "✅", "calendar": "📅",
-         "report": "📝", "voice": "🎙", "telegram": "📱", "learn": "🧠", "system": "🔧"}
+         "report": "📝", "voice": "🎙", "telegram": "📱", "learn": "🧠", "system": "🔧", "pc": "🖥"}
 
 
 def add(kind, title, detail="", undo=None, who="TED"):
@@ -82,6 +82,9 @@ async def undo(aid):
         await asyncio.to_thread(sm.call, u["action"], u["params"])
     elif t == "task":
         tasks.delete(u["id"]) if u.get("delete") else tasks.set_status(u["id"], u.get("prev", "open"))
+    elif t == "reminder":
+        from . import reminders
+        reminders.set_status(u["id"], "off")
     elif t == "drive":
         from . import actions
         await asyncio.to_thread(actions.drive_undo, u)

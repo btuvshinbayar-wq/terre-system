@@ -304,6 +304,12 @@ body.busy .r2{animation-duration:1.4s} body.busy .r4{animation-duration:.9s} bod
 .hdot.amb{background:var(--amber);box-shadow:0 0 6px var(--amber)} .hdot.error{background:var(--red);box-shadow:0 0 8px var(--red);animation:breathe 1s infinite}
 [data-tab].hidden{display:none!important}
 #mic.rec{background:var(--red);border-color:var(--red);color:#fff;animation:breathe .8s infinite}
+.vc{grid-column:span 12} .vcg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 26px} .vcg h3{margin:0 0 8px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.vcg button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:5px 8px;margin:0 -8px;font-size:14px;line-height:1.4;color:inherit;cursor:pointer}
+.vcg button:hover,.vcg button:focus-visible{background:rgba(56,245,157,.08)} .vcg button em{display:block;font-style:normal;font-size:12px;color:var(--mut)}
+.vcn{margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line);font-size:13.5px;line-height:1.6;color:var(--mut);max-width:100ch}
+@media(max-width:1300px){.vcg{grid-template-columns:repeat(2,minmax(0,1fr))}} @media(max-width:700px){.vcg{grid-template-columns:1fr}}
+.rem{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px} .rem b{color:var(--cyan);font-weight:600;white-space:nowrap} .rem span{flex:1;min-width:0;overflow-wrap:anywhere} .rem button{padding:2px 9px} #remBox:not(:empty){margin-bottom:14px}
 .tk,.dr{grid-column:span 6} .se{grid-column:span 12} .hl{grid-column:span 6} .jr{grid-column:span 6} .lr{grid-column:span 12} .av{grid-column:span 12}
 .task{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
   margin-bottom:7px;background:rgba(8,18,13,.75);border-left:3px solid var(--cyan2)}
@@ -684,9 +690,12 @@ body.wake-think .hcore .reactor{filter:drop-shadow(0 0 20px rgba(255,190,85,.8))
   </section>
   <section data-tab="work" class="card tk" style="--d:.12s"><h2>✅ Tasks & deadlines <span class="n" id="nT">0</span></h2>
     <div class="fadd"><input id="tTitle" placeholder="New task…"><input id="tDue" type="date" style="flex:0 0 150px;min-width:0"><button id="tAdd">Add</button></div>
-    <div id="tlist"></div><div class="fsub"><span>Recently done</span></div><div id="tdone"></div></section>
+    <div id="remBox"></div><div id="tlist"></div><div class="fsub"><span>Recently done</span></div><div id="tdone"></div></section>
   <section data-tab="work" class="card dr" style="--d:.2s"><h2>📝 Day report → School Manager</h2>
     <div id="drBox"></div></section>
+  <section data-tab="work" class="card vc" style="--d:.24s"><h2>🖥 Control this computer by voice</h2><div class="vcg" id="vcg"></div>
+    <p class="vcn">Say “Hey Ted”, then the command. In English, simple commands work without the internet. You can also use Mongolian and your own words. Click a sentence to hear it.<br>
+    TED never presses Send in mail or chat, never deletes files, and never types passwords. Before it shuts down the computer or clicks a button like Delete or Pay, it asks you first.</p></section>
   <section data-tab="files" class="card se" style="--d:.05s"><h2>🔎 Search & ask your files</h2>
     <div class="cmd"><input id="sQ" placeholder="e.g. What did order A-145 say?  or  attendance report" autocomplete="off">
       <button id="sGo">Search</button><button class="pri" id="sAsk">✨ Ask</button></div>
@@ -1374,7 +1383,25 @@ function taskCard(t){
     <div><div class="t1">${esc(t.title)}</div><div class="t2">${t.kind === "followup" ? "⏳ waiting for a reply · " : ""}${esc(t.source_label || "")}${t.kind === "meeting" ? ` · ${esc(m.date||"")} ${esc(m.time||"")} ${esc(m.location||"")}` : ""}</div></div>
     <div style="display:flex;gap:6px;align-items:center">${t.due ? `<span class="due">${dueLabel(t)}</span>` : ""}${extra}<button data-ta="dismiss" title="Close">✕</button></div></div>`;
 }
+const VC = [
+  ["Programs and websites", [["Open Word and Chrome", "Word, Chrome нээ"], ["Switch to Telegram", "Telegram руу шилж"], ["Go to YouTube", "YouTube руу ор"], ["Close Excel", "Excel хаа"]]],
+  ["Windows", [["Put Word on the left and Chrome on the right", "Хоёр цонхыг зэрэгцүүлэх"], ["Maximize the window", "Цонхыг томруул"], ["Show the desktop", "Ажлын талбарыг харуул"], ["Switch windows", "Цонх соль"]]],
+  ["Writing", [["Start dictation", "Хэлснийг бич (монголоор ч болно)"], ["Type good morning everyone", "“…” гэж бич"], ["Write a short thank-you note to parents in Word", "Өөрөө найруулж бичнэ"], ["Select all and copy", "Бүгдийг сонгоод хуул"]]],
+  ["Mouse and keys", [["Click Save", "Save товчийг дар"], ["Scroll down", "Доош гүйлгэ"], ["Go back", "Өмнөх хуудас"], ["Press enter", "Энтер дар"]]],
+  ["Sound and screen", [["Volume forty", "Дууг 40 болго"], ["Mute", "Дууг хаа"], ["Next song", "Дараагийн дуу"], ["Make the screen brighter", "Дэлгэцийг гэрэлтүүл"]]],
+  ["Search and screenshots", [["Search YouTube for fractions", "YouTube-ээс бутархай хай"], ["Google the weather in Ulaanbaatar", "Google-ээс … хай"], ["Take a screenshot", "Дэлгэцийн зураг ав"]]],
+  ["Reminders", [["Remind me at three to call the ministry", "15 цагт яам руу залга гэж сануул"], ["Set a timer for ten minutes", "10 минутын таймер тавь"], ["What are my reminders?", "Ямар сануулга байна"]]],
+  ["Hands-free", [["Keep listening", "Тушаал бүрийн өмнө “Hey Ted” хэлэхгүй"], ["Stop listening", "Сонсохоо боль"], ["Lock the computer", "Компьютерийг түгж"], ["What can you do?", "Юу хийж чадах вэ"]]]
+];
+$("vcg").innerHTML = VC.map(([t, l]) => `<div><h3>${t}</h3>${l.map(([en, mn]) => `<button data-speak="${esc(en)}" title="Listen">${esc(en)}<em>${esc(mn)}</em></button>`).join("")}</div>`).join("");
+function renderReminders(){
+  const r = (S.pc && S.pc.reminders) || [], html = r.map(x => `<div class="rem"><b>⏰ ${esc(x.when)}</b><span>${esc(x.text || (x.kind === "timer" ? "Timer" : "Alarm"))}</span><button data-rem="${x.id}" title="Cancel this reminder" aria-label="Cancel this reminder">✕</button></div>`).join("");
+  if($("remBox").dataset.sig !== html){ $("remBox").dataset.sig = html; $("remBox").innerHTML = html; }
+}
+$("remBox").addEventListener("click", async e => { const b = e.target.closest("[data-rem]"); if(!b) return;
+  try{ await api(`/api/reminders/${b.dataset.rem}/cancel`, {}); toast("Reminder cancelled", "ok"); load(); }catch(err){ toast(err.message, "err"); } });
 function renderTasks(){
+  renderReminders();
   const open = S.tasks.open;
   reconcile($("tlist"), open, taskCard, "No open tasks. 👌");
   $("tdone").innerHTML = S.tasks.done.slice(0,5).map(t => `<div class="lex">✓ ${esc(t.title)}</div>`).join("") || `<div class="empty">—</div>`;
@@ -1633,6 +1660,7 @@ const SW = {
               n => `Turn this on?${n ? `\n\nTED will also mark the ${n} unimportant messages it has already sorted as read.` : ""}\n\nYou can undo each one in the activity log.`],
   chats: ["Show Viber, Messenger and Discord messages", "TED reads new messages from Windows notifications on this computer. It never sends a reply by itself."],
   followup: ["Keep talking without saying “Hey Ted” again", "After TED answers, it listens for 6 more seconds so you can go on. It never listens before you say “Hey Ted”."],
+  pc: ["Control this computer", "TED opens programs, types, clicks and changes settings when you tell it to. It never sends mail or messages, and never deletes files."],
   coach: ["English coach", "TED shows a better way to say your sentence, three phrases a day and short practice. Everything stays on this computer."]
 };
 function renderSwitches(){
@@ -2147,6 +2175,7 @@ document.body.addEventListener("click", e => { const b = e.target.closest("[data
 function cvTurnHtml(t){
   let x = "";
   if(t.plan && t.plan.type === "macro") x = `<div class="cvx"><button data-cvrun="${t.id}">▶ Review & run</button></div>`;
+  if(t.pc) x = `<div class="cvx"><button data-pc="yes">Yes, do it</button><button data-pc="no">No</button></div>`;
   if(t.sources && t.sources.length) x = `<div class="cvx">${t.sources.slice(0, 5).map(s => `<a href="#" data-open="${esc(s.path)}">${FICON(s.name)} ${esc(s.name)}</a>`).join("")}</div>`;
   if(t.sections && t.sections.length) x = `<div class="cvag">${t.sections.map(s => `<button data-go="${esc(s.go)}"><b>${esc(s.title)} <i>${s.items.length}</i></b>${
     s.items.slice(0, 5).map(i => `<span>${esc(i.text)}${i.sub ? `<em>${esc(/^\d{4}-\d\d-\d\d$/.test(i.sub) ? SMDATE(i.sub) : i.sub)}</em>` : ""}</span>`).join("")}${s.items.length > 5 ? `<span class="more">and ${s.items.length - 5} more</span>` : ""}</button>`).join("")}</div>`;
@@ -2177,12 +2206,14 @@ function planReply(r){
     text = (m ? `${m.title || m.name}. ` : "") + (r.say || "Ready. Please review and run it.");
     extra.plan = r; CVX[r.macro] = r;
   }
+  if(r.type === "pc") extra.pc = r.id;
   if(r.type === "agenda") extra.sections = r.sections;
   if(r.type === "files" && r.sources) extra.sources = r.sources.map(s => ({name: s.name, path: s.path}));
   return [text, extra];
 }
 async function askTed(text, fromWork){
   if(!text) return;
+  CONVO.forEach(t => delete t.pc);            // хариулаагүй “Yes / No” товч хуучирлаа
   const mine = addTurn("me", text); addTurn("ted", "Thinking", {think: true});
   $("cvGo").disabled = true; document.body.classList.add("busy");
   try{
@@ -2193,12 +2224,18 @@ async function askTed(text, fromWork){
   }catch(e){ dropThinking(); addTurn("ted", "Sorry, something went wrong: " + e.message); }
   finally{ $("cvGo").disabled = false; document.body.classList.remove("busy"); }
 }
+async function pcAnswer(tid, answer){                 // “Shut down the computer?” → Yes / No
+  const t = CONVO.find(x => x.id === tid); if(!t || !t.pc) return;
+  const id = t.pc; delete t.pc; saveConvo(); renderConvo(false);
+  try{ addTurn("ted", (await api(`/api/pc/${id}/${answer}`, {})).say); }catch(e){ addTurn("ted", e.message); }
+}
 function cvSend(){ const v = $("cvIn").value.trim(); if(!v) return; $("cvIn").value = ""; askTed(v); }
 $("cvGo").onclick = cvSend;
 $("cvIn").addEventListener("keydown", e => { if(e.key === "Enter") cvSend(); });
 $("cvLog").addEventListener("click", e => {
   const a = e.target.closest("[data-open]"); if(a){ e.preventDefault(); openFile(a.dataset.open); return; }
   const g = e.target.closest("[data-go]"); if(g){ goWork(g.dataset.go); return; }
+  const y = e.target.closest("[data-pc]"); if(y){ pcAnswer(y.closest(".cv").dataset.t, y.dataset.pc); return; }
   const b = e.target.closest("[data-cvrun]"); if(!b) return;
   const t = CONVO.find(x => x.id === b.dataset.cvrun); if(!t || !t.plan) return;
   const m = (S && S.macros || []).find(x => x.name === t.plan.macro);
@@ -2457,7 +2494,7 @@ $("play").onclick = () => {
   a.play().catch(() => toast("The briefing audio is not ready yet.", "err"));
 };
 
-let lastVoicePlan = 0, lastWake = "";
+let lastVoicePlan = 0, lastWake = "", lastRang = null;
 setInterval(async () => {
   try{
     const sp = await (await fetch("/api/speaking")).json();
@@ -2469,10 +2506,11 @@ setInterval(async () => {
       wb.style.display = (sp.wake && sp.wake !== "off" && sp.wake !== "error") ? "" : "none";
       wb.textContent = sp.wake === "paused" ? "🔇" : "🎧";
       wb.title = sp.wake === "paused" ? "“Hey Ted” is paused — click to resume" : "“Hey Ted” is on — click to pause";
-      document.body.classList.toggle("wake-listen", sp.wake === "listening");
+      document.body.classList.toggle("wake-listen", ["listening", "control", "dictate"].includes(sp.wake));
       document.body.classList.toggle("wake-think", sp.wake === "thinking");
-      $("wakeTag").textContent = {listening: "🎙 Listening…", thinking: "✨ Thinking…"}[sp.wake] || "";
+      $("wakeTag").textContent = {listening: "🎙 Listening…", thinking: "✨ Thinking…", control: "🎙 Just say a command, or “stop listening”", dictate: "✎ Writing what you say. “Stop dictation” to finish"}[sp.wake] || "";
     }
+    if(sp.rang && sp.rang.ts !== lastRang){ if(lastRang !== null){ addTurn("ted", sp.rang.text); load(); } lastRang = sp.rang.ts; } else if(lastRang === null) lastRang = 0;
     if(sp.voice_plan_ts && sp.voice_plan_ts !== lastVoicePlan){
       const first = !lastVoicePlan; lastVoicePlan = sp.voice_plan_ts;
       if(!first){

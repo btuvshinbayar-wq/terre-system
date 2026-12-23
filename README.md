@@ -359,6 +359,33 @@ TED өөрөө хэзээ ч илгээхгүй. Хязгаарлалт: мэд�
 **Google Chat** (moes.edu.mn, үндсэн данс солихгүйгээр): chat.google.com → ⚙ → **Email notifications** асаана.
 Уншаагүй Chat мессежийн мэдэгдлийн мэйл «Gmail 2»-оор ирж, самбарт «Google Chat» гэж гарна. Хариу нь мөн «Copy & open Google Chat».
 
+### 3.15 Компьютерийг дуугаар удирдах
+
+“Hey Ted” гэж дуудаад тушаалаа хэлнэ (англиар эсвэл монголоор). Самбар, жижиг цонхонд бичсэн ч мөн адил ажиллана.
+Жишээний бүрэн жагсаалт: **Ажил** таб → **Control this computer by voice** (өгүүлбэр дээр дарвал TED англиар хэлж өгнө).
+
+| Юу | Жишээ |
+|---|---|
+| Программ, сайт, хавтас | “Open Word and Chrome”, “Go to YouTube”, “Close Excel”, “Хром нээ” |
+| Цонх | “Put Word on the left and Chrome on the right”, “Maximize”, “Show the desktop” |
+| Бичих | “Start dictation” (хэлснийг тань бичнэ, монголоор ч болно) … “Stop dictation”, “Type good morning everyone”, “Write a short thank-you note to parents in Word” |
+| Хулгана, товчлуур | “Click Save”, “Scroll down”, “Press control S”, “Select all and copy” |
+| Дуу, дэлгэц | “Volume forty”, “Mute”, “Next song”, “Make the screen brighter” |
+| Хайлт | “Search YouTube for fractions”, “Take a screenshot” (Pictures\TED) |
+| Сануулга, таймер | “Remind me at three to call the ministry”, “Set a timer for ten minutes”, “20 минутын дараа … гэж сануул” |
+| Компьютер | “Lock the computer”, “Shut down the computer” |
+| Чөлөөт гар | “Keep listening” → тушаал бүрийн өмнө “Hey Ted” хэлэхгүй → “Stop listening” (эсвэл 2 минут чимээгүй) |
+
+- **Хурд, зардал:** англи энгийн тушаалыг компьютер дээрээ (Vosk) таньж, ойлгоно — интернэт, токен хэрэггүй. Монгол яриа болон
+  чөлөөт, олон алхамтай тушаалд Gemini-ийн жижиг дуудлага хийнэ; түүнд зөвхөн таны хэлсэн үг очно (мэйл, файлын агуулга орохгүй).
+- Энгийн үйлдэл бүтвэл ярихгүй, богино дохио л өгнө. Бүтэхгүй бол шалтгааныг хэлнэ.
+- **“Keep listening” горим** зөвхөн таныг ингэж хэлэхэд асна. Энэ үед ч яриаг зөвхөн компьютер дээр шалгана: жагсаалтын тушаалтай
+  яг таарсан эсвэл “Ted, …” гэж эхэлсэн яриаг л авна, бусдыг тэр дор нь хаяна.
+- **TED хэзээ ч хийхгүй зүйл:** мэйл, чатын Send/Enter дарах, файл устгах, нууц үг бичих, командын цонхонд (cmd, PowerShell, regedit) бичих.
+- **“Yes” хүлээдэг зүйл:** унтраах, дахин асаах, унтуулах, бүх цонхыг хаах, Delete, Pay, Submit мэт товч.
+- Администратор эрхээр ажиллаж буй программ руу Windows TED-ийг бичүүлэхгүй, даруулахгүй — энэ нь хэвийн.
+- Telegram-аас зөвхөн компьютерийг түгжиж, сануулга тавьж болно. Унтраах: Систем → Quick settings → **Control this computer**.
+
 ## 4. Шинэ боломжууд (самбарын табууд)
 
 **Нүүр** — ар талд маш бүдэг ногоон код урсана. TED-тэй харилцах үед (бичих, 🎙, «Hey Ted», TED ярих) төвд **шидэт саваа**
